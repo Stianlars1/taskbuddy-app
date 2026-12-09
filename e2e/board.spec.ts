@@ -47,6 +47,10 @@ test.describe("Home", () => {
       pages(page).getByRole("link", { name: "Home" }),
     ).toHaveAttribute("aria-current", "page");
 
+    await expect(
+      pages(page).getByRole("list", { name: "Boards" }).getByRole("link"),
+    ).toHaveText([/Default/, /Launch/]);
+
     await boards.getByRole("link", { name: /Launch/ }).click();
     await expect(page).toHaveURL(`/en/boards/${board.id}`);
     await expect(

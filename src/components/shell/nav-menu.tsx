@@ -94,13 +94,13 @@ function BoardList({
   boards,
   current,
   empty,
-  labelledBy,
+  label,
   onNavigate,
 }: {
   boards: NavBoard[];
   current: string | null;
   empty: string;
-  labelledBy: string;
+  label: string;
   onNavigate?: () => void;
 }) {
   if (boards.length === 0) {
@@ -111,7 +111,7 @@ function BoardList({
     );
   }
   return (
-    <SidebarMenu aria-labelledby={labelledBy}>
+    <SidebarMenu aria-label={label}>
       {boards.map(({ id, name, taskCount }) => {
         const href = `/boards/${id}`;
         const isCurrent = current === href;
@@ -150,11 +150,11 @@ function BoardList({
 export function BoardLinks({
   boards,
   empty,
-  labelledBy,
+  label,
 }: {
   boards: NavBoard[];
   empty: string;
-  labelledBy: string;
+  label: string;
 }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
@@ -163,7 +163,7 @@ export function BoardLinks({
       boards={boards}
       current={pathname}
       empty={empty}
-      labelledBy={labelledBy}
+      label={label}
       onNavigate={() => setOpenMobile(false)}
     />
   );

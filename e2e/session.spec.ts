@@ -199,7 +199,8 @@ test.describe("with a session", () => {
     const html = await shell.text();
     expect(html).toContain("Your boards");
     expect(html).not.toContain("Nordmann");
-    expect(html).not.toContain("Hello, Kari");
+    // No greeting at all: the user is only known behind the boundary.
+    expect(html).not.toContain("Hello,");
   });
 
   test("an expired access token is renewed once, for all requests at a time", async ({

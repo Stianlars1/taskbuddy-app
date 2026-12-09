@@ -71,17 +71,14 @@ export async function AppSidebar() {
           <SidebarGroup>
             {/* Collapsed, the label is hidden over the link above it: it must not
                 take that link's pointer. */}
-            <SidebarGroupLabel
-              id="sidebar-boards"
-              className="group-data-[collapsible=icon]:pointer-events-none"
-            >
+            <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">
               {shell("boards")}
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <Suspense fallback={<BoardsSkeleton />}>
                 <SidebarBoards
                   empty={shell("noBoards")}
-                  labelledBy="sidebar-boards"
+                  label={shell("boards")}
                 />
               </Suspense>
             </SidebarGroupContent>
@@ -117,11 +114,14 @@ function BoardsSkeleton() {
  */
 export async function SidebarBoards({
   empty,
-  labelledBy,
+  label,
 }: {
   empty: string;
-  /** The id of the group's label, which names the list. */
-  labelledBy: string;
+  /**
+   * Names the list. Not by the label's id: the sidebar is rendered twice (the
+   * sheet and the desktop sidebar), and an id would be too.
+   */
+  label: string;
 }) {
   let boards: NavBoard[];
   try {
@@ -136,7 +136,7 @@ export async function SidebarBoards({
     console.error(`The sidebar is shown without the boards. ${error.message}`);
     return null;
   }
-  return <BoardLinks boards={boards} empty={empty} labelledBy={labelledBy} />;
+  return <BoardLinks boards={boards} empty={empty} label={label} />;
 }
 
 /** As large as the button it waits for, collapsed or not: nothing moves. */
