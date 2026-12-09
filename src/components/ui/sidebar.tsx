@@ -16,6 +16,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import { isTextEntry } from "@/lib/keyboard"
 import {
   Tooltip,
   TooltipContent,
@@ -117,7 +118,9 @@ function SidebarProvider({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey)
+        (event.metaKey || event.ctrlKey) &&
+        // By hand: not while typing, where Cmd/Ctrl+B is the field's own.
+        !isTextEntry(event.target)
       ) {
         event.preventDefault()
         toggleSidebar()
