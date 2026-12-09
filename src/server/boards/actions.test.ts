@@ -146,7 +146,7 @@ describe("createTaskAction", () => {
   );
 
   // The task may have been made: trying again blindly could make it twice.
-  it.each(["network", "server"] as const)(
+  it.each(["network", "server", "invalid_response"] as const)(
     "does not know whether it was made on %s, and reads nothing",
     async (kind) => {
       createTask.mockRejectedValue(new ApiError(kind));
@@ -156,14 +156,6 @@ describe("createTaskAction", () => {
       expect(refresh).not.toHaveBeenCalled();
     },
   );
-
-  it("does not know whether it was made on an answer it cannot read, and reads the board", async () => {
-    createTask.mockRejectedValue(new ApiError("invalid_response"));
-    await expect(createTaskAction(task, "en")).resolves.toEqual({
-      status: "unknown",
-    });
-    expect(refresh).toHaveBeenCalledOnce();
-  });
 
   it("counts an emoji as one character, as the API does", async () => {
     createTask.mockResolvedValue({ task: { id: 42 } });

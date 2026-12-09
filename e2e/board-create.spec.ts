@@ -183,7 +183,7 @@ test.describe("Adding a task", () => {
     await field.fill("Tab\there");
     await page.keyboard.press("Enter");
     await expect(done.getByRole("alert")).toHaveText(
-      "The title can be at most 255 characters, without tabs, line breaks or other control characters.",
+      "The title can be at most 255 characters, without tabs, line breaks, other control characters or broken characters.",
     );
     await expect(field).toHaveValue("Tab\there");
     await expect(field).toHaveAttribute("aria-invalid", "true");
@@ -247,7 +247,7 @@ test.describe("Adding a task", () => {
     await inStub(request, account, { away: true });
     await page.keyboard.press("Enter");
     const unknown =
-      "We do not know whether the task was added. Reload the page and look for it before you try again.";
+      "We do not know whether the task was added. Reload the page and look for it before you try again, or change the title.";
     await expect(
       progress.getByRole("paragraph").filter({ hasText: unknown }),
     ).toBeVisible();
@@ -255,5 +255,56 @@ test.describe("Adding a task", () => {
     await expect(field).toHaveValue("Book the photographer");
     await expect(field).toBeFocused();
     await inStub(request, account, { away: false });
+
+    // The same title is not sent again: it may be on the board already.
+    const actions: string[] = [];
+    page.on("request", (request) => {
+      if (request.headers()["next-action"]) actions.push(request.url());
+    });
+    await page.keyboard.press("Enter");
+    await expect(field).toBeFocused();
+    await expect(
+      progress.getByRole("paragraph").filter({ hasText: unknown }),
+    ).toBeVisible();
+    // A changed title is a new task.
+    await page.keyboard.type(" at noon");
+    await page.keyboard.press("Enter");
+    await expect(progress.getByRole("article")).toHaveText([
+      /Write the press release/,
+      /Buy the domain/,
+      /^Book the photographer at noon/,
+    ]);
+    expect(actions).toHaveLength(1);
+  });
+
+  test("says it cannot know when the browser cannot reach the server", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", cards);
+    await signIn(page, account);
+    await page.goto(`/en/boards/${board.id}`);
+
+    const progress = lane(page, "In progress");
+    await progress
+      .getByRole("button", { name: "Add task to In progress" })
+      .click();
+    const field = progress.getByRole("textbox");
+    await field.fill("Book the photographer");
+    // The action's request fails in the browser, before any answer.
+    await page.route("**/*", (route) =>
+      route.request().headers()["next-action"]
+        ? route.abort("connectionreset")
+        : route.fallback(),
+    );
+    await page.keyboard.press("Enter");
+    await expect(
+      progress.getByRole("paragraph").filter({
+        hasText: "We do not know whether the task was added.",
+      }),
+    ).toBeVisible();
+    await expect(field).toHaveValue("Book the photographer");
+    await expect(field).toBeFocused();
   });
 });

@@ -77,8 +77,8 @@
       "created": "{title} ble lagt til nederst i {lane}.",
       "changed": "Tavla var opptatt med en annen endring, så oppgaven ble ikke lagt til. Prøv igjen.",
       "failed": "Oppgaven kunne ikke legges til. Prøv igjen om litt.",
-      "invalid": "Tittelen kan være høyst 255 tegn, uten tabulatorer, linjeskift eller andre styretegn.",
-      "unknown": "Vi vet ikke om oppgaven ble lagt til. Last inn siden og se etter den før du prøver igjen."
+      "invalid": "Tittelen kan være høyst 255 tegn, uten tabulatorer, linjeskift, andre styretegn eller ødelagte tegn.",
+      "unknown": "Vi vet ikke om oppgaven ble lagt til. Last inn siden og se etter den før du prøver igjen, eller endre tittelen."
     },
     "drag": {
       "roleDescription": "flyttbart kort",

@@ -77,8 +77,8 @@
       "created": "{title} was added at the bottom of {lane}.",
       "changed": "The board was busy with another change, so the task was not added. Try again.",
       "failed": "The task could not be added. Try again in a moment.",
-      "invalid": "The title can be at most 255 characters, without tabs, line breaks or other control characters.",
-      "unknown": "We do not know whether the task was added. Reload the page and look for it before you try again."
+      "invalid": "The title can be at most 255 characters, without tabs, line breaks, other control characters or broken characters.",
+      "unknown": "We do not know whether the task was added. Reload the page and look for it before you try again, or change the title."
     },
     "drag": {
       "roleDescription": "movable card",

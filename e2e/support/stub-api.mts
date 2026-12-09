@@ -142,10 +142,11 @@ const summaryOf = (board: StubBoard) => ({
  */
 function assigneeOf(account: Account) {
   const names = [account.firstName, account.lastName].map((name) =>
-    name.normalize("NFC").trim(),
+    name.trim(),
   );
+  // Composed first ("a" + a combining ring is "Å"), for the initials only.
   const letterOf = (name: string) => {
-    const letter = Array.from(name)[0] ?? "";
+    const letter = Array.from(name.normalize("NFC"))[0] ?? "";
     const upper = letter.toUpperCase();
     return Array.from(upper).length === 1 ? upper : letter;
   };

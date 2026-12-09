@@ -113,8 +113,9 @@ export type CreateTaskInput = z.input<typeof createSchema>;
  * - `created`: the task is at the bottom of its column.
  * - `changed`: the board was held by another change for too long, and nothing
  *   was made. The page gets the board as it is now; trying again is safe.
- * - `invalid`: the title cannot be used (empty, too long, or with a tab or a
- *   line break in it). Nothing was asked of the API.
+ * - `invalid`: the title cannot be used (empty, longer than 255 characters,
+ *   with a control character such as a tab or a line break, or with half of
+ *   a surrogate pair). Nothing was asked of the API.
  * - `unknown`: the API may have made the task, but its answer did not come
  *   back (no answer in time, a gateway's error) or was not one the app reads.
  *   Trying again could make it twice: the page says to look first.
@@ -158,11 +159,10 @@ export async function createTaskAction(
   } catch (error) {
     // A redirect to sign-in is not the API's error, and goes on.
     if (!isApiError(error)) throw error;
-    // The API answered 2xx in a shape the app does not read: the task is most
-    // likely there, and a read of the board works.
-    if (staleKinds.has(error.kind) || error.kind === "invalid_response") {
-      refresh();
-    }
+    // Not after `invalid_response` either: what answered in a shape the app
+    // does not read (a proxy's page, say) may answer a read the same way, and
+    // the board would give way to the error page.
+    if (staleKinds.has(error.kind)) refresh();
     if (error.kind === "conflict") return { status: "changed" };
     console.error("Creating a task failed.", error);
     return { status: uncertainKinds.has(error.kind) ? "unknown" : "failed" };
