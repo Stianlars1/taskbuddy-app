@@ -199,6 +199,7 @@ test.describe("with a session", () => {
     const html = await shell.text();
     expect(html).toContain("Your boards");
     expect(html).not.toContain("Nordmann");
+    expect(html).not.toContain("Hello, Kari");
   });
 
   test("an expired access token is renewed once, for all requests at a time", async ({

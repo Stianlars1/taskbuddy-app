@@ -29,8 +29,9 @@ import { SidebarStateScript } from "./sidebar-state";
 import { type Identity, UserMenu, type UserMenuTexts } from "./user-menu";
 
 /**
- * The sidebar of the signed-in pages: the logo, the pages and the user. All of
- * it but the user is made when the app is built, and is the same for everyone.
+ * The sidebar of the signed-in pages: the logo, the pages, the boards and the
+ * user. All of it but the boards and the user is made when the app is built,
+ * and is the same for everyone.
  */
 export async function AppSidebar() {
   const [shell, language, theme, logout] = await Promise.all([
@@ -70,12 +71,18 @@ export async function AppSidebar() {
           <SidebarGroup>
             {/* Collapsed, the label is hidden over the link above it: it must not
                 take that link's pointer. */}
-            <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">
+            <SidebarGroupLabel
+              id="sidebar-boards"
+              className="group-data-[collapsible=icon]:pointer-events-none"
+            >
               {shell("boards")}
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <Suspense fallback={<BoardsSkeleton />}>
-                <SidebarBoards empty={shell("noBoards")} />
+                <SidebarBoards
+                  empty={shell("noBoards")}
+                  labelledBy="sidebar-boards"
+                />
               </Suspense>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -108,7 +115,14 @@ function BoardsSkeleton() {
  * The user's boards. When the API is away the list is left out, as the user is
  * in `SidebarUser`, so that the shell stays and the page says what is wrong.
  */
-export async function SidebarBoards({ empty }: { empty: string }) {
+export async function SidebarBoards({
+  empty,
+  labelledBy,
+}: {
+  empty: string;
+  /** The id of the group's label, which names the list. */
+  labelledBy: string;
+}) {
   let boards: NavBoard[];
   try {
     boards = (await getMyBoards()).map(({ id, name, taskCount }) => ({
@@ -122,7 +136,7 @@ export async function SidebarBoards({ empty }: { empty: string }) {
     console.error(`The sidebar is shown without the boards. ${error.message}`);
     return null;
   }
-  return <BoardLinks boards={boards} empty={empty} />;
+  return <BoardLinks boards={boards} empty={empty} labelledBy={labelledBy} />;
 }
 
 /** As large as the button it waits for, collapsed or not: nothing moves. */

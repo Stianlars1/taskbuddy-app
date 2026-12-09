@@ -5,7 +5,7 @@ import { cache } from "react";
 
 import type { Board, BoardSummary } from "@/lib/board/schema";
 
-import { getBoard, getBoards } from "../api/boards";
+import { getBoard, getBoards, isBoardId } from "../api/boards";
 import { isApiError } from "../api/errors";
 import { withAccessToken } from "../session/with-access-token";
 
@@ -14,16 +14,13 @@ export const getMyBoards = cache((): Promise<BoardSummary[]> =>
   withAccessToken(getBoards),
 );
 
-// The API's ids are positive 64-bit numbers. Anything else in the address is a
-// page that does not exist, and the API is not asked.
-const boardIdPattern = /^[1-9]\d{0,17}$/;
-
 /**
  * One of the signed-in user's boards, or the not-found page: for an id that
  * cannot be one, for a board that does not exist and for another user's.
  */
 export const getMyBoard = cache(async (boardId: string): Promise<Board> => {
-  if (!boardIdPattern.test(boardId)) notFound();
+  // An id that cannot be one: the API is not asked, and no token is read.
+  if (!isBoardId(boardId)) notFound();
   try {
     return await withAccessToken((token) => getBoard(token, boardId));
   } catch (error) {

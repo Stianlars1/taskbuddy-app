@@ -44,7 +44,7 @@ async function Board({ boardId }: { boardId: string }) {
       <div className="flex flex-col gap-2 px-4 pt-6 pb-4 md:px-8">
         <div className="flex items-center gap-3">
           <BoardIcon className="size-6" />
-          <h1 className="text-2xl/9 font-semibold tracking-[-0.02em] md:text-[28px]">
+          <h1 className="min-w-0 text-2xl/9 font-semibold tracking-[-0.02em] wrap-anywhere md:text-[28px]">
             {board.name}
           </h1>
         </div>

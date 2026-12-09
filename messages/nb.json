@@ -32,7 +32,6 @@
       "overdue": "{count} forfalt",
       "dueThisWeek": "{count} forfaller denne uka"
     },
-    "lanes": "Kolonner",
     "status": {
       "CREATED": "Opprettet",
       "IN_PROGRESS": "Under arbeid",

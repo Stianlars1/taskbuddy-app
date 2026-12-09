@@ -32,7 +32,6 @@
       "overdue": "{count} overdue",
       "dueThisWeek": "{count} due this week"
     },
-    "lanes": "Lanes",
     "status": {
       "CREATED": "Created",
       "IN_PROGRESS": "In progress",

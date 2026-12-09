@@ -214,7 +214,8 @@ content, not a `<main>` of its own. The 404 and `(app)/error.tsx` show inside th
 
 - Home (`(app)/page.tsx`) greets the user and lists the boards; a board is at `/{locale}/boards/{id}`. Both read the API
   through `src/server/boards/my-boards.ts`, which goes through `withAccessToken` (the session rules of `getCurrentUser`).
-  An id that cannot be one, a board that does not exist and another user's board all show the 404.
+  An id that cannot be one, a board that does not exist and another user's board all show the not-found page. Its
+  HTTP status is 200: it comes after the page's shell has been sent (streaming).
 - A board shows five lanes in the design's order: Created, In progress, Pending, On hold, Done. Cancelled and deleted
   cards have no lane (`src/lib/board/columns.ts`).
 - "Today" (overdue, due today, due this week) is the day in Europe/Oslo (`src/lib/board/time-zone.ts`): the API keeps no

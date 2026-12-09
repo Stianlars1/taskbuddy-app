@@ -316,8 +316,9 @@ async function answer(
       refreshes: 0,
       away: false,
       late: 0,
-      // The API makes one on sign-up.
-      boards: [newBoard("Default", true)],
+      // The API makes one on sign-up. Not for an address that starts with
+      // "boardless", for a test of a user without boards.
+      boards: email.startsWith("boardless-") ? [] : [newBoard("Default", true)],
     };
     accounts.set(email, account);
     return openSession(response, account);

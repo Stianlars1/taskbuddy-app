@@ -61,10 +61,16 @@ test.describe("Home", () => {
     page,
     request,
   }) => {
-    // The stub, like the API, makes a Default board on sign-up. A board list
-    // with nothing in it is the board's empty lanes, shown below.
-    await signIn(page, await existingAccount(request));
-    await expect(page.getByText("1 board and 0 tasks.")).toBeVisible();
+    // The stub, like the API, makes a Default board on sign-up, except for
+    // this first word.
+    await signIn(page, await existingAccount(request, newAccount("boardless")));
+    await expect(page.getByText("0 boards and 0 tasks.")).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Your boards" })
+        .getByText("No boards yet."),
+    ).toBeVisible();
+    await expect(pages(page).getByText("No boards yet.")).toBeVisible();
   });
 });
 
@@ -117,7 +123,13 @@ test.describe("A board", () => {
     request,
   }) => {
     const account = await existingAccount(request);
-    const board = await addBoard(request, account, "Launch", launch);
+    // A name that does not break by itself.
+    const board = await addBoard(
+      request,
+      account,
+      "Wolfeschlegelsteinhausenbergerdorffwelchevoralternwarengewissenhaft",
+      launch,
+    );
     await page.setViewportSize({ width: 375, height: 812 });
     await signIn(page, account);
     await page.goto(`/en/boards/${board.id}`);
@@ -127,6 +139,11 @@ test.describe("A board", () => {
       window: document.documentElement.clientWidth,
     }));
     expect(widths.page).toBe(widths.window);
+    // The name breaks rather than being cut off at the edge.
+    const title = await page
+      .getByRole("heading", { level: 1 })
+      .evaluate((h1) => h1.getBoundingClientRect().right);
+    expect(title).toBeLessThanOrEqual(widths.window);
   });
 
   test("is in Norwegian under /nb", async ({ page, request }) => {
