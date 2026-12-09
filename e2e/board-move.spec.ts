@@ -97,11 +97,15 @@ test.describe("Moving a card", () => {
     await openBoard(page, account, board.id);
 
     await pickUp(page, "Alpha");
-    await step(page, "ArrowRight", "Alpha is now in In progress");
+    await step(
+      page,
+      "ArrowRight",
+      "Alpha is now in In progress, place 1 of 2.",
+    );
     await dropped(page, () => page.keyboard.press("Space"));
     await expect(titles(page, "Created")).toHaveText(["Bravo", "Charlie"]);
-    await expect(titles(page, "In progress")).toContainText(["Alpha"]);
-    const order = await titles(page, "In progress").allTextContents();
+    const order = ["Alpha", "Delta"];
+    await expect(titles(page, "In progress")).toHaveText(order);
     // The lane's count is read from the server's board.
     await expect(lane(page, "In progress")).toContainText("2 tasks");
 
@@ -127,6 +131,37 @@ test.describe("Moving a card", () => {
     await page.reload();
     await expect(titles(page, "Pending")).toHaveText(["Bravo"]);
     await expect(titles(page, "Created")).toHaveText(["Alpha", "Charlie"]);
+  });
+
+  test("within its lane with the mouse, onto the lower half of the last card", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Mouse", cards);
+    await openBoard(page, account, board.id);
+
+    const from = (await card(page, "Alpha").boundingBox())!;
+    const onto = (await card(page, "Charlie").boundingBox())!;
+    await page.mouse.move(from.x + 20, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 30, from.y + 20, { steps: 4 });
+    await page.mouse.move(onto.x + 20, onto.y + onto.height * 0.9, {
+      steps: 12,
+    });
+    await dropped(page, () => page.mouse.up());
+    await expect(titles(page, "Created")).toHaveText([
+      "Bravo",
+      "Charlie",
+      "Alpha",
+    ]);
+
+    await page.reload();
+    await expect(titles(page, "Created")).toHaveText([
+      "Bravo",
+      "Charlie",
+      "Alpha",
+    ]);
   });
 
   test("that was moved elsewhere first says so and shows the board as it is", async ({
@@ -180,12 +215,44 @@ test.describe("Moving a card", () => {
         .getByRole("alert")
         .filter({ hasText: "The card could not be moved" }),
     ).toBeVisible();
+    // Back in its lane, and still where the keyboard is.
+    await expect(card(page, "Alpha")).toBeFocused();
     await expect(titles(page, "Created")).toHaveText([
       "Alpha",
       "Bravo",
       "Charlie",
     ]);
     await inStub(request, account, { away: false });
+  });
+
+  test("when the browser is offline puts the card back and says so", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Offline", cards);
+    await openBoard(page, account, board.id);
+
+    await pickUp(page, "Alpha");
+    await step(
+      page,
+      "ArrowRight",
+      "Alpha is now in In progress, place 1 of 2.",
+    );
+    // The action itself cannot be sent: the board stays, with an alert.
+    await page.context().setOffline(true);
+    await page.keyboard.press("Space");
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "The card could not be moved" }),
+    ).toBeVisible();
+    await expect(titles(page, "Created")).toHaveText([
+      "Alpha",
+      "Bravo",
+      "Charlie",
+    ]);
+    await page.context().setOffline(false);
   });
 
   test("is told to a screen reader in Norwegian under /nb", async ({

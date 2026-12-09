@@ -100,6 +100,11 @@ test("a card dragged with the mouse is in the same place after a reload", async 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/en");
   await page.goto(`/en/boards/${boardId}`);
+  const { version: before } = await call<Board>(
+    request,
+    `${apiURL}/api/v2/boards/${boardId}`,
+    { headers },
+  );
   // The API orders cards it has not had moved by v1's order: read it.
   await expect(titles(page, "In progress")).toHaveCount(2);
   await expect(titles(page, "Created")).toHaveCount(2);
@@ -127,14 +132,14 @@ test("a card dragged with the mouse is in the same place after a reload", async 
       response.request().headers()["next-action"] !== undefined,
   );
   await page.mouse.up();
-  expect((await moved).ok()).toBe(true);
+  await moved;
   await expect(titles(page, "In progress")).toHaveText(after);
 
   await page.reload();
   await expect(titles(page, "In progress")).toHaveText(after);
   await expect(titles(page, "Created")).toHaveText([stays]);
 
-  // And the API has it so, with its version moved on.
+  // And the API has it so.
   const board = await call<Board>(
     request,
     `${apiURL}/api/v2/boards/${boardId}`,
@@ -147,5 +152,6 @@ test("a card dragged with the mouse is in the same place after a reload", async 
       .find(({ code }) => code === "IN_PROGRESS")!
       .cards.map(({ title }) => title),
   ).toEqual(after);
-  expect(board.version).toBeGreaterThan(0);
+  // One move: the version went on by one.
+  expect(board.version).toBe(before + 1);
 });
