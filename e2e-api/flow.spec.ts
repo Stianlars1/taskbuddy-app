@@ -30,8 +30,13 @@ test("a new user signs up, signs out and signs in again", async ({
     );
   });
 
-  const account = { ...newAccount("flow"), lastName: "Ærlig-Ås" };
-  const signedIn = page.getByText("Signed in as Kari Ærlig-Ås");
+  const account = {
+    ...newAccount("flow"),
+    firstName: "Åse",
+    lastName: "Ærlig-Ås",
+  };
+  // Home greets the user by their first name.
+  const signedIn = page.getByRole("heading", { level: 1, name: "Hello, Åse" });
 
   // Sent to sign-in from the first page, and on to sign-up.
   await page.goto("/en");

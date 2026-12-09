@@ -16,10 +16,52 @@
     "description": "The page you are looking for does not exist, or it has moved.",
     "home": "Go to the start page"
   },
-  "Placeholder": {
-    "boards": "Your boards will show up here.",
-    "building": "The new app is being built on this branch.",
-    "signedInAs": "Signed in as {name}"
+  "Home": {
+    "greeting": "Hello, {firstName}",
+    "greetingNoName": "Hello",
+    "summary": "{boards, plural, one {# board} other {# boards}} and {tasks, plural, one {# task} other {# tasks}}.",
+    "boardsHeading": "Your boards",
+    "taskCount": "{count, plural, =0 {No tasks} one {# task} other {# tasks}}",
+    "default": "Default",
+    "emptyTitle": "No boards yet.",
+    "emptyText": "A board gathers the tasks of one project, in lanes from Created to Done."
+  },
+  "Board": {
+    "facts": {
+      "tasks": "{count, plural, one {# task} other {# tasks}}",
+      "overdue": "{count} overdue",
+      "dueThisWeek": "{count} due this week"
+    },
+    "status": {
+      "CREATED": "Created",
+      "IN_PROGRESS": "In progress",
+      "PENDING": "Pending",
+      "ON_HOLD": "On hold",
+      "COMPLETED": "Done"
+    },
+    "empty": {
+      "CREATED": "No new tasks.",
+      "IN_PROGRESS": "Nothing in progress.",
+      "PENDING": "Nothing is waiting.",
+      "ON_HOLD": "Nothing on hold.",
+      "COMPLETED": "Nothing done yet."
+    },
+    "cardCount": "{count, plural, one {# task} other {# tasks}}",
+    "tags": "Tags",
+    "due": {
+      "today": "Today",
+      "due": "Due {date}",
+      "overdue": "Overdue, due {date}",
+      "dueToday": "Due today"
+    },
+    "priority": {
+      "label": "Priority: {level}",
+      "LOW": "Low",
+      "MEDIUM": "Medium",
+      "HIGH": "High"
+    },
+    "comments": "{count, plural, one {# comment} other {# comments}}",
+    "attachments": "{count, plural, one {# attachment} other {# attachments}}"
   },
   "Shell": {
     "skipToContent": "Skip to content",
@@ -27,7 +69,10 @@
     "toggleSidebar": "Toggle sidebar",
     "sidebarTitle": "Menu",
     "sidebarDescription": "The pages and your account.",
-    "account": "Account"
+    "account": "Account",
+    "home": "Home",
+    "boards": "Boards",
+    "noBoards": "No boards yet."
   },
   "PageError": {
     "title": "Something is wrong on our side.",

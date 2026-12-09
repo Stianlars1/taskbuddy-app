@@ -16,10 +16,52 @@
     "description": "Siden du leter etter finnes ikke, eller den er flyttet.",
     "home": "Gå til startsiden"
   },
-  "Placeholder": {
-    "boards": "Tavlene dine kommer her.",
-    "building": "Den nye appen bygges på denne grenen.",
-    "signedInAs": "Logget inn som {name}"
+  "Home": {
+    "greeting": "Hei, {firstName}",
+    "greetingNoName": "Hei",
+    "summary": "{boards, plural, one {# tavle} other {# tavler}} og {tasks, plural, one {# oppgave} other {# oppgaver}}.",
+    "boardsHeading": "Tavlene dine",
+    "taskCount": "{count, plural, =0 {Ingen oppgaver} one {# oppgave} other {# oppgaver}}",
+    "default": "Standard",
+    "emptyTitle": "Ingen tavler ennå.",
+    "emptyText": "En tavle samler oppgavene i ett prosjekt, i kolonner fra Opprettet til Ferdig."
+  },
+  "Board": {
+    "facts": {
+      "tasks": "{count, plural, one {# oppgave} other {# oppgaver}}",
+      "overdue": "{count} forfalt",
+      "dueThisWeek": "{count} forfaller denne uka"
+    },
+    "status": {
+      "CREATED": "Opprettet",
+      "IN_PROGRESS": "Under arbeid",
+      "PENDING": "Venter",
+      "ON_HOLD": "På vent",
+      "COMPLETED": "Ferdig"
+    },
+    "empty": {
+      "CREATED": "Ingen nye oppgaver.",
+      "IN_PROGRESS": "Ingenting er under arbeid.",
+      "PENDING": "Ingenting venter.",
+      "ON_HOLD": "Ingenting er på vent.",
+      "COMPLETED": "Ingenting er ferdig ennå."
+    },
+    "cardCount": "{count, plural, one {# oppgave} other {# oppgaver}}",
+    "tags": "Tagger",
+    "due": {
+      "today": "I dag",
+      "due": "Frist {date}",
+      "overdue": "Forfalt, frist {date}",
+      "dueToday": "Frist i dag"
+    },
+    "priority": {
+      "label": "Prioritet: {level}",
+      "LOW": "Lav",
+      "MEDIUM": "Middels",
+      "HIGH": "Høy"
+    },
+    "comments": "{count, plural, one {# kommentar} other {# kommentarer}}",
+    "attachments": "{count, plural, one {# vedlegg} other {# vedlegg}}"
   },
   "Shell": {
     "skipToContent": "Hopp til innholdet",
@@ -27,7 +69,10 @@
     "toggleSidebar": "Vis eller skjul sidemenyen",
     "sidebarTitle": "Meny",
     "sidebarDescription": "Sidene og kontoen din.",
-    "account": "Konto"
+    "account": "Konto",
+    "home": "Hjem",
+    "boards": "Tavler",
+    "noBoards": "Ingen tavler ennå."
   },
   "PageError": {
     "title": "Noe er galt hos oss.",

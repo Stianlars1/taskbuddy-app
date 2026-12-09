@@ -164,6 +164,10 @@ after it (`e2e/support/stub-api.mts`). It keeps its accounts in memory and has t
 - `existingAccount(request)` in `e2e/support/account.ts` makes an account and `signIn(page, account)` signs in with it.
 - The first word of an e-mail address can make the stand-in fail: `newAccount("unreachable")`, `"broken"`,
   `"explained"` or `"slow"`.
+- Like the API, it makes a board named "Default" on sign-up, and answers `GET /api/v2/boards` and
+  `GET /api/v2/boards/{id}` (401 without a token, 404 for another user's board). `addBoard(request, account, name,
+cards)` gives an account another board with cards in the statuses named by their code (`POST /stub/board`, which the
+  real API does not have).
 - `inStub(request, account, { away: true })` makes it stop answering for one account that is signed in, and tells how
   many times the session was refreshed. With `{ late: 300 }` it takes that many milliseconds to tell who the user is.
 - To check the stand-in against what the app expects of the real API, start it and run the integration test on it:
@@ -202,6 +206,23 @@ content, not a `<main>` of its own. The 404 and `(app)/error.tsx` show inside th
   `SignOutForm` in a `<noscript>`, which the browser shows only when JavaScript is off.
 - When the API does not say who the user is, the menu is shown without the name, and the server logs one line with the
   kind of fault.
+- The sidebar has Home and the user's boards (`SidebarBoards`, behind a `<Suspense>`; left out, with one log line, when
+  the API is away). The page that is showing is marked with `aria-current` and the design's selected colour.
+- Cmd/Ctrl+B collapses the sidebar, except in a text field, a select or an editor (`src/lib/keyboard.ts`).
+
+## Boards
+
+- Home (`(app)/page.tsx`) greets the user and lists the boards; a board is at `/{locale}/boards/{id}`. Both read the API
+  through `src/server/boards/my-boards.ts`, which goes through `withAccessToken` (the session rules of `getCurrentUser`).
+  An id that cannot be one, a board that does not exist and another user's board all show the not-found page. Its
+  HTTP status is 200: it comes after the page's shell has been sent (streaming).
+- A board shows five lanes in the design's order: Created, In progress, Pending, On hold, Done. Cancelled and deleted
+  cards have no lane (`src/lib/board/columns.ts`).
+- "Today" (overdue, due today, due this week) is the day in Europe/Oslo (`src/lib/board/time-zone.ts`): the API keeps no
+  time zone per user yet. It is worked out on the server, and so are the due dates' text and the tags' colours
+  (`src/lib/board/view.ts`), so the lanes render the same in the browser. A tag's colour is a hash of its name over the
+  design's eight tag tones: the API has no colour for a tag.
+- Dates are calendar days ("YYYY-MM-DD") in `src/lib/date/calendar.ts`, the one module where `Date` may be constructed.
 
 ## Before changing framework code
 

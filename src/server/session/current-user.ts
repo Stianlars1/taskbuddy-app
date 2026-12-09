@@ -1,16 +1,11 @@
 import "server-only";
 
-import { getLocale } from "next-intl/server";
-import { cookies } from "next/headers";
 import { cache } from "react";
 
-import { redirect } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 
-import { ApiError, isApiError } from "../api/errors";
 import { type BasicUser, getBasicUser } from "../api/user";
-import { readSession } from "./cookies";
-import { signInPath } from "./paths";
+import { withAccessToken } from "./with-access-token";
 
 /**
  * The signed-in user, or a redirect to sign-in. The proxy takes an access cookie
@@ -23,30 +18,9 @@ import { signInPath } from "./paths";
  * the one in the address.
  *
  * Throws an `ApiError` when the API is away. That is no reason to sign anyone
- * out, and `src/app/[locale]/error.tsx` shows it.
+ * out, and `src/app/[locale]/error.tsx` shows it. The rules are those of
+ * `withAccessToken`.
  */
-export const getCurrentUser = cache(
-  async (locale?: Locale): Promise<BasicUser> => {
-    const { accessToken, refreshToken } = readSession(await cookies());
-
-    if (accessToken) {
-      try {
-        return await getBasicUser(accessToken);
-      } catch (error) {
-        if (!isApiError(error) || error.kind !== "unauthorized") throw error;
-      }
-    } else if (refreshToken) {
-      // The proxy would have refreshed, had the API given a usable answer, and
-      // would have hidden a token that was rejected (gate.ts). Not tried here: the
-      // API takes the token once, and a render cannot store the new pair.
-      throw new ApiError("network");
-    }
-
-    // The cookies stay, since a render cannot delete them. The proxy does it on
-    // the sign-in page, where it asks the API about them again (gate.ts).
-    return redirect({
-      href: signInPath,
-      locale: locale ?? (await getLocale()),
-    });
-  },
+export const getCurrentUser = cache((locale?: Locale): Promise<BasicUser> =>
+  withAccessToken(getBasicUser, locale),
 );

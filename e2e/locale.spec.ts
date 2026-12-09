@@ -18,7 +18,7 @@ test.describe("with a Norwegian browser", () => {
     await expect(page).toHaveURL(/\/nb$/);
     await expect(page.locator("html")).toHaveAttribute("lang", "nb");
     await expect(
-      page.getByText("Den nye appen bygges på denne grenen."),
+      page.getByRole("heading", { level: 2, name: "Tavlene dine" }),
     ).toBeVisible();
     const menu = await openUserMenu(page);
     await expect(menu.getByRole("group", { name: "Språk" })).toBeVisible();
@@ -33,7 +33,7 @@ test.describe("with an English browser", () => {
     await expect(page).toHaveURL(/\/en$/);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(
-      page.getByText("The new app is being built on this branch."),
+      page.getByRole("heading", { level: 2, name: "Your boards" }),
     ).toBeVisible();
   });
 

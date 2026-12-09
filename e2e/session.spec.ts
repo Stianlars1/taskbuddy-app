@@ -34,8 +34,9 @@ async function spoil(context: BrowserContext, name: string) {
   await context.addCookies([{ ...cookie!, value: "not.a.token" }]);
 }
 
-const signedInAs = (page: Page, name = "Kari Nordmann") =>
-  page.getByText(`Signed in as ${name}`);
+// Home greets the signed-in user by their first name.
+const signedInAs = (page: Page, firstName = "Kari") =>
+  page.getByRole("heading", { level: 1, name: `Hello, ${firstName}` });
 const signInHeading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Sign in", exact: true });
 const signOutButton = (page: Page) =>
@@ -70,7 +71,9 @@ test.describe("without a session", () => {
     await page.getByRole("textbox", { name: "Passord" }).fill(password);
     await page.getByRole("button", { name: "Logg inn" }).click();
     await expect(page).toHaveURL("/nb?from=mail");
-    await expect(page.getByText("Logget inn som Kari Nordmann")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Hei, Kari" }),
+    ).toBeVisible();
   });
 
   test("an unknown path leads to sign-in, and then to the localized 404", async ({
@@ -183,7 +186,7 @@ test.describe("with a session", () => {
       await existingAccount(request, { ...newAccount(), firstName: "Ola" }),
     );
     await otherPage.reload();
-    await expect(signedInAs(otherPage, "Ola Nordmann")).toBeVisible();
+    await expect(signedInAs(otherPage, "Ola")).toBeVisible();
     await expect(signedInAs(otherPage)).toHaveCount(0);
     await other.close();
 
@@ -194,8 +197,10 @@ test.describe("with a session", () => {
     });
     expect(shell.status()).toBe(200);
     const html = await shell.text();
-    expect(html).toContain("The new app is being built on this branch.");
+    expect(html).toContain("Your boards");
     expect(html).not.toContain("Nordmann");
+    // No greeting at all: the user is only known behind the boundary.
+    expect(html).not.toContain("Hello,");
   });
 
   test("an expired access token is renewed once, for all requests at a time", async ({
@@ -399,6 +404,10 @@ test.describe("signing out", () => {
     const account = await existingAccount(request);
     await signIn(page, account);
     await expect(signedInAs(page)).toBeVisible();
+    // The sidebar prefetches the board links once the page has hydrated, and a
+    // prefetch without the access cookie renews the session: that is not the
+    // way out. Let the page come to rest first.
+    await page.waitForLoadState("networkidle");
     await expireAccess(context);
     await (await signOutItem(page)).click();
     await expect(page).toHaveURL("/en/sign-in");
@@ -576,7 +585,7 @@ test.describe("signing out", () => {
       ];
       const look = () => {
         // `innerText` has what is shown, and nothing that is hidden.
-        if (document.body.innerText.includes("Logget inn som Kari Nordmann")) {
+        if (document.body.innerText.includes("Hei, Kari")) {
           return showsNameInNorwegian(location.pathname);
         }
         const [next] = lines;
@@ -743,7 +752,9 @@ test.describe("when the API is away", () => {
 
     await inStub(request, account, { away: false });
     await retry.click();
-    await expect(page.getByText("Logget inn som Kari Nordmann")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Hei, Kari" }),
+    ).toBeVisible();
     await expect(ourFault(page, "nb")).toHaveCount(0);
   });
 
