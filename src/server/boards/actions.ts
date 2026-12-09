@@ -34,7 +34,8 @@ export type MoveInput = z.input<typeof moveSchema>;
 export type MoveResult = { status: "moved" | "changed" | "failed" };
 
 // After these the board the page holds is not the board the API has: the page
-// reads it again. After the others (the API is away) a read would fail too.
+// reads it again. After the others (the API is away, refuses or is not set
+// up) a read would most likely fail too, and the page keeps what it shows.
 const staleKinds: ReadonlySet<ApiErrorKind> = new Set([
   "conflict",
   "not_found",

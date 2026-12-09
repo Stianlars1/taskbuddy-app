@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type Active,
   type Announcements,
   closestCenter,
   type CollisionDetection,
@@ -10,8 +11,8 @@ import {
   KeyboardSensor,
   MeasuringStrategy,
   MouseSensor,
+  type Over,
   TouchSensor,
-  type UniqueIdentifier,
   useDroppable,
   useSensor,
   useSensors,
@@ -25,6 +26,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { CircleAlert, Inbox, RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { unstable_rethrow } from "next/navigation";
 import { cn } from "cn";
 import {
   useCallback,
@@ -49,7 +51,7 @@ import {
   targetOf,
 } from "@/lib/board/move";
 import type { CardView, LaneView } from "@/lib/board/view";
-import { moveCardAction } from "@/server/boards/actions";
+import { moveCardAction, type MoveResult } from "@/server/boards/actions";
 
 import { BoardCard } from "./board-card";
 import { StatusIcon } from "./status-icon";
@@ -169,9 +171,8 @@ function Lane({ lane, disabled }: { lane: LaneView; disabled: boolean }) {
 }
 
 /** True when the dragged card's middle is below the middle of what it is over. */
-function isBelow(event: DragOverEvent | DragEndEvent): boolean {
-  const dragged = event.active.rect.current.translated;
-  const { over } = event;
+function isBelow({ active, over }: { active: Active; over: Over | null }) {
+  const dragged = active.rect.current.translated;
   if (!dragged || !over) return false;
   return (
     dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2
@@ -213,6 +214,20 @@ export function BoardLanes({
   const currentRef = useRef(current);
   useLayoutEffect(() => {
     currentRef.current = current;
+  });
+  // A card that did not move after all is drawn again in its old lane, as a
+  // new element: the focus it had from the keyboard goes back to it.
+  const refocus = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const cardId = refocus.current;
+    if (cardId === null || pending) return;
+    refocus.current = null;
+    const lost =
+      !document.activeElement ||
+      document.activeElement === document.body ||
+      !document.activeElement.isConnected;
+    const node = document.querySelector(`[data-card-id="${cardId}"]`);
+    if (lost && node instanceof HTMLElement) node.focus();
   });
 
   const sensors = useSensors(
@@ -272,30 +287,25 @@ export function BoardLanes({
    */
   function spokenPlace(
     lanesNow: LaneView[],
-    activeId: UniqueIdentifier,
-    overId: UniqueIdentifier | null,
+    active: Active,
+    over: Over | null,
   ) {
-    const active = parseKey(activeId);
-    if (!active || active.kind !== "card") return null;
-    const from = findCard(lanesNow, active.id);
+    const held = parseKey(active.id);
+    if (!held || held.kind !== "card") return null;
+    const from = findCard(lanesNow, held.id);
     if (!from) return null;
     const card = lanesNow.find(({ statusId }) => statusId === from.statusId)!
       .cards[from.index];
-    const over = overId === null ? null : parseKey(overId);
-    const overAt = over?.kind === "card" ? findCard(lanesNow, over.id) : null;
-    // As placeFor: in its own lane the card takes the place of the one it is
-    // over. From the keyboard, in another lane it goes above it.
-    const below =
-      overAt !== null &&
-      overAt.statusId === from.statusId &&
-      overAt.index > from.index;
-    const to = (over && targetOf(lanesNow, active.id, over, below)) ?? from;
+    const overKey = over ? parseKey(over.id) : null;
+    const to =
+      (overKey && placeFor(lanesNow, held.id, overKey, { active, over })) ??
+      from;
     const lane = lanesNow.find(({ statusId }) => statusId === to.statusId)!;
     return {
       title: card.title,
       lane: t(`status.${lane.code}`),
       place: to.index + 1,
-      count: lane.cards.filter(({ id }) => id !== active.id).length + 1,
+      count: lane.cards.filter(({ id }) => id !== held.id).length + 1,
     };
   }
 
@@ -306,27 +316,23 @@ export function BoardLanes({
   const announcements: Announcements = {
     onDragStart: ({ active }) => {
       heldOverOther.current = false;
-      const at = spokenPlace(currentRef.current, active.id, null);
+      const at = spokenPlace(currentRef.current, active, null);
       return at ? t("drag.picked", at) : undefined;
     },
     onDragOver: ({ active, over }) => {
       // A card that is picked up is over itself: "picked up" says it all.
       if (over?.id === active.id && !heldOverOther.current) return undefined;
       heldOverOther.current = true;
-      const at = over
-        ? spokenPlace(currentRef.current, active.id, over.id)
-        : null;
+      const at = over ? spokenPlace(currentRef.current, active, over) : null;
       return at ? t("drag.over", at) : undefined;
     },
     onDragEnd: ({ active, over }) => {
-      const at = over
-        ? spokenPlace(currentRef.current, active.id, over.id)
-        : null;
+      const at = over ? spokenPlace(currentRef.current, active, over) : null;
       return at ? t("drag.dropped", at) : undefined;
     },
     onDragCancel: ({ active }) => {
       // Back where it was before it was picked up.
-      const at = spokenPlace(lanes, active.id, null);
+      const at = spokenPlace(lanes, active, null);
       return at ? t("drag.cancelled", at) : undefined;
     },
   };
@@ -336,7 +342,7 @@ export function BoardLanes({
     lanesNow: LaneView[],
     cardId: number,
     over: DragKey,
-    event: DragOverEvent | DragEndEvent,
+    event: { active: Active; over: Over | null },
   ): Place | null {
     const from = findCard(lanesNow, cardId);
     const overAt = over.kind === "card" ? findCard(lanesNow, over.id) : null;
@@ -392,11 +398,22 @@ export function BoardLanes({
     startMove(async () => {
       showLanes(moved);
       holdLanes(null);
-      const result = await moveCardAction(
-        { boardId, cardId: active.id, ...to, version },
-        locale,
-      );
-      if (result.status !== "moved") setNotice(result.status);
+      let status: MoveResult["status"];
+      try {
+        ({ status } = await moveCardAction(
+          { boardId, cardId: active.id, ...to, version },
+          locale,
+        ));
+      } catch (error) {
+        // A redirect (to sign-in) goes on. Anything else, such as no network
+        // or a server that no longer knows the action, is a failed move.
+        unstable_rethrow(error);
+        status = "failed";
+      }
+      if (status !== "moved") {
+        setNotice(status);
+        refocus.current = active.id;
+      }
     });
   }
 
