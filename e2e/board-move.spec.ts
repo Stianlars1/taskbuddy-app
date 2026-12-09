@@ -133,7 +133,7 @@ test.describe("Moving a card", () => {
     await expect(titles(page, "Created")).toHaveText(["Alpha", "Charlie"]);
   });
 
-  test("within its lane with the mouse, onto the lower half of the last card", async ({
+  test("within its lane with the mouse, onto the last card", async ({
     page,
     request,
   }) => {

@@ -408,6 +408,7 @@ export function BoardLanes({
         // A redirect (to sign-in) goes on. Anything else, such as no network
         // or a server that no longer knows the action, is a failed move.
         unstable_rethrow(error);
+        console.error("Moving a card failed.", error);
         status = "failed";
       }
       if (status !== "moved") {
