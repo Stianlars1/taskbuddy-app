@@ -51,7 +51,7 @@ async function Board({ boardId }: { boardId: string }) {
         <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[13px] text-muted-foreground">
           <span>{t("facts.tasks", { count: facts.tasks })}</span>
           {facts.overdue > 0 && (
-            <span className="text-destructive-text inline-flex items-center gap-1.5 font-medium">
+            <span className="inline-flex items-center gap-1.5 font-medium text-destructive">
               <CircleAlert aria-hidden="true" className="size-3.5" />
               {t("facts.overdue", { count: facts.overdue })}
             </span>

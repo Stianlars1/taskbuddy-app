@@ -23,7 +23,7 @@ const tagColour: Record<TagTone, string> = {
 const priorityBars: Record<Priority, { lit: number; colour: string }> = {
   LOW: { lit: 1, colour: "bg-muted-foreground" },
   MEDIUM: { lit: 2, colour: "bg-warning-text" },
-  HIGH: { lit: 3, colour: "bg-destructive-text" },
+  HIGH: { lit: 3, colour: "bg-destructive" },
 };
 const barHeights = ["h-[5px]", "h-2", "h-3"];
 
@@ -63,7 +63,7 @@ function Due({ due }: { due: NonNullable<CardView["due"]> }) {
     <span
       className={cn(
         "inline-flex h-[22px] items-center gap-1 rounded-md px-[7px] text-xs font-medium whitespace-nowrap text-muted-foreground",
-        due.state === "overdue" && "text-destructive-text bg-destructive-tint",
+        due.state === "overdue" && "bg-destructive-tint text-destructive",
         today && "bg-warning-tint text-warning-text",
       )}
     >
