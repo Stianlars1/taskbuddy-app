@@ -134,7 +134,7 @@ describe("createTaskAction", () => {
     },
   );
 
-  it.each(["network", "server", "invalid_response", "refused"] as const)(
+  it.each(["refused", "not_configured"] as const)(
     "fails without reading the board again on %s",
     async (kind) => {
       createTask.mockRejectedValue(new ApiError(kind));
@@ -145,6 +145,37 @@ describe("createTaskAction", () => {
     },
   );
 
+  // The task may have been made: trying again blindly could make it twice.
+  it.each(["network", "server"] as const)(
+    "does not know whether it was made on %s, and reads nothing",
+    async (kind) => {
+      createTask.mockRejectedValue(new ApiError(kind));
+      await expect(createTaskAction(task, "en")).resolves.toEqual({
+        status: "unknown",
+      });
+      expect(refresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not know whether it was made on an answer it cannot read, and reads the board", async () => {
+    createTask.mockRejectedValue(new ApiError("invalid_response"));
+    await expect(createTaskAction(task, "en")).resolves.toEqual({
+      status: "unknown",
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("counts an emoji as one character, as the API does", async () => {
+    createTask.mockResolvedValue({ task: { id: 42 } });
+    const title = "🎉".repeat(255);
+    await expect(createTaskAction({ ...task, title }, "en")).resolves.toEqual({
+      status: "created",
+    });
+    await expect(
+      createTaskAction({ ...task, title: title + "🎉" }, "en"),
+    ).resolves.toEqual({ status: "invalid" });
+  });
+
   it.each([
     "",
     "   ",
@@ -153,6 +184,7 @@ describe("createTaskAction", () => {
     "Med\ttab",
     "Slett\u007f",
     "Linje\u2028skille",
+    "Halv\ud83d",
   ])("calls the title %j invalid without asking the API", async (title) => {
     await expect(createTaskAction({ ...task, title }, "en")).resolves.toEqual({
       status: "invalid",

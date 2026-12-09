@@ -30,6 +30,8 @@ type Account = {
   /** How many milliseconds the API takes to tell who the user is. */
   late: number;
   boards: StubBoard[];
+  /** How many of the next tasks made are refused with 409 BOARD_CHANGED. */
+  heldCreates: number;
 };
 
 type StubCard = {
@@ -134,15 +136,25 @@ const summaryOf = (board: StubBoard) => ({
   ),
 });
 
-/** Like the API: the first letter of each name, upper case. */
-const assigneeOf = (account: Account) => ({
-  id: account.id,
-  initials: (
-    (Array.from(account.firstName.trim())[0] ?? "") +
-    (Array.from(account.lastName.trim())[0] ?? "")
-  ).toUpperCase(),
-  name: `${account.firstName} ${account.lastName}`.trim(),
-});
+/**
+ * Like the API (AssigneeDto): the first letter of each name, upper case, one
+ * letter for one ("ß" stays "ß"); the name is both names, each trimmed.
+ */
+function assigneeOf(account: Account) {
+  const names = [account.firstName, account.lastName].map((name) =>
+    name.normalize("NFC").trim(),
+  );
+  const letterOf = (name: string) => {
+    const letter = Array.from(name)[0] ?? "";
+    const upper = letter.toUpperCase();
+    return Array.from(upper).length === 1 ? upper : letter;
+  };
+  return {
+    id: account.id,
+    initials: names.map(letterOf).join(""),
+    name: names.filter(Boolean).join(" "),
+  };
+}
 
 const cardOf = (owner: Account, { assigneeId, ...card }: StubCard) => ({
   ...card,
@@ -321,16 +333,21 @@ async function answer(
     const fields = ["boardId", "statusId", "title", "index", "dueDate"];
     const isId = (value: unknown) =>
       typeof value === "number" && Number.isInteger(value) && value > 0;
-    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const raw = typeof body.title === "string" ? body.title : "";
+    const title = raw.trim();
+    // In code points, as the API counts them.
+    const length = Array.from(title).length;
     const shaped =
       Object.keys(body).every((key) =>
         [...fields, "assigneeId"].includes(key),
       ) &&
       isId(body.boardId) &&
       isId(body.statusId) &&
-      title.length >= 1 &&
-      title.length <= 255 &&
-      !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(title) &&
+      length >= 1 &&
+      length <= 255 &&
+      // Before it is trimmed, as the API checks: " x\t" is refused.
+      !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(raw) &&
+      !/[\ud800-\udfff]/u.test(raw) &&
       (!("index" in body) ||
         (typeof body.index === "number" &&
           Number.isInteger(body.index) &&
@@ -345,6 +362,10 @@ async function answer(
     if (!shaped) return fail(response, 400, "VALIDATION_FAILED");
     const board = account.boards.find(({ id }) => id === body.boardId);
     if (!board) return fail(response, 404, "NOT_FOUND");
+    if (account.heldCreates > 0) {
+      account.heldCreates -= 1;
+      return fail(response, 409, "BOARD_CHANGED", boardOf(account, board));
+    }
     const column = board.columns.get(Number(body.statusId));
     if (!column) return fail(response, 400, "VALIDATION_FAILED");
     const assigneeId = (body.assigneeId as number | null | undefined) ?? null;
@@ -414,6 +435,10 @@ async function answer(
     if (!account) return refuse(response);
     if (typeof body.away === "boolean") account.away = body.away;
     if (typeof body.late === "number") account.late = body.late;
+    // As the API does when the board is held by another change for too long.
+    if (typeof body.heldCreates === "number") {
+      account.heldCreates = body.heldCreates;
+    }
     return json(response, 200, { refreshes: account.refreshes });
   }
 
@@ -478,6 +503,7 @@ async function answer(
       refreshes: 0,
       away: false,
       late: 0,
+      heldCreates: 0,
       // The API makes one on sign-up. Not for an address that starts with
       // "boardless", for a test of a user without boards.
       boards: email.startsWith("boardless-") ? [] : [newBoard("Default", true)],

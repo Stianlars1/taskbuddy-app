@@ -20,10 +20,11 @@ import {
   type CreateTaskResult,
 } from "@/server/boards/actions";
 
-// As the API takes a title.
-const maxTitleLength = 255;
-
 type Message = Exclude<CreateTaskResult["status"], "created">;
+
+// Said at once, as errors. "changed" and "unknown" ask the user to look, and go
+// to the status instead.
+const alerts: ReadonlySet<Message> = new Set(["failed", "invalid"]);
 
 /**
  * "Add task" at the foot of a lane: a field for the title, opened by the
@@ -47,13 +48,14 @@ export function AddTask({
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState<Message | null>(null);
-  // What a screen reader says after a task was added.
-  const [added, setAdded] = useState("");
+  // What a screen reader is told without moving the focus: that a task was
+  // added, or that it was not and why. An error (`alert`) is said by itself.
+  const [said, say] = useState("");
   const [pending, startCreate] = useTransition();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
-  // Set when the field is closed from the keyboard or its button, not by a
-  // click elsewhere: the focus goes back to "Add task".
+  // Set when the field is closed (Escape or "Cancel"): the focus goes back to
+  // "Add task", and not when the lane is drawn for the first time.
   const returnFocus = useRef(false);
 
   useEffect(() => {
@@ -77,7 +79,7 @@ export function AddTask({
     if (pending) return;
     if (!text) return inputRef.current?.focus();
     setMessage(null);
-    setAdded("");
+    say("");
     startCreate(async () => {
       let status: CreateTaskResult["status"];
       try {
@@ -87,33 +89,39 @@ export function AddTask({
         ));
       } catch (error) {
         // A redirect (to sign-in) goes on. Anything else, such as no network
-        // or a server that no longer knows the action, is a failed task.
+        // or a server that no longer knows the action: the task may or may
+        // not have been made.
         unstable_rethrow(error);
         console.error("Creating a task failed.", error);
-        status = "failed";
+        status = "unknown";
       }
       if (status === "created") {
         setTitle("");
-        setAdded(t("created", { title: text, lane: laneName }));
+        say(t("created", { title: text, lane: laneName }));
       } else {
         // The title stays, so that trying again is one key.
         setMessage(status);
+        if (!alerts.has(status)) say(t(status));
       }
       inputRef.current?.focus();
     });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key !== "Escape") return;
+    // An IME's Escape ends the word being composed, not the form.
+    if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     // Not while the task is on its way: the answer still has to be shown.
     if (!pending) close();
   }
 
   // A title is one line: Enter adds the task (also with Shift), and is not a
-  // line break. Not while a word is being composed (an IME's Enter).
+  // line break. Not while a word is being composed (an IME's Enter, which
+  // Safari sends with isComposing false and keyCode 229).
   function onFieldKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    const composing =
+      event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+    if (event.key !== "Enter" || composing) return;
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
   }
@@ -122,7 +130,7 @@ export function AddTask({
     <div className="px-2 pb-2">
       {/* Always in the page, so that what it says is read out. */}
       <p role="status" className="sr-only">
-        {added}
+        {said}
       </p>
       {open ? (
         <form
@@ -143,7 +151,6 @@ export function AddTask({
             onKeyDown={onFieldKeyDown}
             readOnly={pending}
             rows={1}
-            maxLength={maxTitleLength}
             autoComplete="off"
             enterKeyHint="done"
             aria-label={t("label", { lane: laneName })}
@@ -158,12 +165,13 @@ export function AddTask({
           {message && (
             <p
               id={messageId}
-              role={message === "changed" ? "status" : "alert"}
+              // The others are said by the status above.
+              role={alerts.has(message) ? "alert" : undefined}
               className={cn(
                 "flex items-start gap-1.5 px-1.5 text-xs/[18px]",
-                message === "changed"
-                  ? "text-muted-foreground"
-                  : "text-destructive",
+                alerts.has(message)
+                  ? "text-destructive"
+                  : "text-muted-foreground",
               )}
             >
               <CircleAlert
@@ -194,7 +202,7 @@ export function AddTask({
           type="button"
           aria-label={t("openIn", { lane: laneName })}
           onClick={() => {
-            setAdded("");
+            say("");
             setOpen(true);
           }}
           className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"

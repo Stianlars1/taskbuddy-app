@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   addBoard,
   existingAccount,
+  inStub,
   signIn,
   type StubCardInput,
 } from "./support/account";
@@ -114,14 +115,19 @@ test.describe("Adding a task", () => {
       name: "Tittel på ny oppgave i Opprettet",
     });
     await expect(field).toBeFocused();
-    // Enter on an empty field makes nothing.
+    // Enter on an empty field asks the server nothing.
+    const actions: string[] = [];
+    page.on("request", (request) => {
+      if (request.headers()["next-action"]) actions.push(request.url());
+    });
     await page.keyboard.press("Enter");
     await expect(field).toBeFocused();
-    await expect(created.getByRole("article")).toHaveCount(0);
 
     await page.keyboard.type("Lag tilbud");
     await page.keyboard.press("Enter");
     await expect(created.getByRole("article")).toHaveText([/^Lag tilbud/]);
+    // One request: the empty Enter before it sent none.
+    expect(actions).toHaveLength(1);
     await expect(field).toHaveValue("");
     await expect(field).toBeFocused();
     await page.keyboard.type("Ring trykkeriet");
@@ -177,10 +183,77 @@ test.describe("Adding a task", () => {
     await field.fill("Tab\there");
     await page.keyboard.press("Enter");
     await expect(done.getByRole("alert")).toHaveText(
-      "The title cannot contain tabs, line breaks or other control characters.",
+      "The title can be at most 255 characters, without tabs, line breaks or other control characters.",
     );
     await expect(field).toHaveValue("Tab\there");
     await expect(field).toHaveAttribute("aria-invalid", "true");
     await expect(done.getByRole("article")).toHaveCount(0);
+  });
+
+  test("keeps the title when the board was busy, and the next try adds it", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", cards);
+    await signIn(page, account);
+    await page.goto(`/en/boards/${board.id}`);
+    // The API holds the board for too long once: 409 BOARD_CHANGED.
+    await inStub(request, account, { heldCreates: 1 });
+
+    const progress = lane(page, "In progress");
+    await progress
+      .getByRole("button", { name: "Add task to In progress" })
+      .click();
+    const field = progress.getByRole("textbox");
+    await field.fill("Book the photographer");
+    await page.keyboard.press("Enter");
+    const busy =
+      "The board was busy with another change, so the task was not added. Try again.";
+    await expect(
+      progress.getByRole("paragraph").filter({ hasText: busy }),
+    ).toBeVisible();
+    await expect(field).toHaveAccessibleDescription(new RegExp(`^${busy}`));
+    // Said without moving the focus, which stays on the title.
+    await expect(progress.getByRole("status")).toHaveText(busy);
+    await expect(field).toHaveValue("Book the photographer");
+    await expect(field).toBeFocused();
+    await expect(progress.getByRole("article")).toHaveCount(2);
+
+    await page.keyboard.press("Enter");
+    await expect(progress.getByRole("article")).toHaveText([
+      /Write the press release/,
+      /Buy the domain/,
+      /^Book the photographer/,
+    ]);
+    await expect(progress.getByText(busy)).toHaveCount(0);
+  });
+
+  test("says it cannot know when the API does not answer, so no task is made twice", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", cards);
+    await signIn(page, account);
+    await page.goto(`/en/boards/${board.id}`);
+
+    const progress = lane(page, "In progress");
+    await progress
+      .getByRole("button", { name: "Add task to In progress" })
+      .click();
+    const field = progress.getByRole("textbox");
+    await field.fill("Book the photographer");
+    await inStub(request, account, { away: true });
+    await page.keyboard.press("Enter");
+    const unknown =
+      "We do not know whether the task was added. Reload the page and look for it before you try again.";
+    await expect(
+      progress.getByRole("paragraph").filter({ hasText: unknown }),
+    ).toBeVisible();
+    await expect(progress.getByRole("status")).toHaveText(unknown);
+    await expect(field).toHaveValue("Book the photographer");
+    await expect(field).toBeFocused();
+    await inStub(request, account, { away: false });
   });
 });

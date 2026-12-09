@@ -49,7 +49,7 @@ export async function existingAccount(
 export async function inStub(
   request: APIRequestContext,
   { email }: Pick<TestAccount, "email">,
-  change: { away?: boolean; late?: number } = {},
+  change: { away?: boolean; late?: number; heldCreates?: number } = {},
 ): Promise<{ refreshes: number }> {
   const response = await request.post(`${stubURL}/stub/account`, {
     data: { email, ...change },

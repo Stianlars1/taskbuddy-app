@@ -79,15 +79,23 @@ export async function moveCardAction(
   return { status: "moved" };
 }
 
-// As the API takes a title: trimmed, 1 to 255 characters, no control
-// characters (a tab or a line break pasted into the field included, and the
-// line and paragraph separators U+2028 and U+2029).
+/** The longest title the API takes, in code points. */
+const maxTitleLength = 255;
+
+// As the API takes a title: trimmed, 1 to 255 characters counted as code
+// points (an emoji is one), no control characters (a tab or a line break
+// pasted into the field included, and the line and paragraph separators
+// U+2028 and U+2029), and no half of a surrogate pair.
 const titleSchema = z
   .string()
   .trim()
-  .min(1)
-  .max(255)
-  .refine((title) => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(title));
+  .refine((title) => {
+    const length = Array.from(title).length;
+    return length >= 1 && length <= maxTitleLength;
+  })
+  .refine((title) => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(title))
+  // With the u flag, the range matches only a surrogate that has no partner.
+  .refine((title) => !/[\ud800-\udfff]/u.test(title));
 
 const createSchema = z.object({
   boardId: z
@@ -107,11 +115,21 @@ export type CreateTaskInput = z.input<typeof createSchema>;
  *   was made. The page gets the board as it is now; trying again is safe.
  * - `invalid`: the title cannot be used (empty, too long, or with a tab or a
  *   line break in it). Nothing was asked of the API.
+ * - `unknown`: the API may have made the task, but its answer did not come
+ *   back (no answer in time, a gateway's error) or was not one the app reads.
+ *   Trying again could make it twice: the page says to look first.
  * - `failed`: the task was not made, for another reason.
  */
 export type CreateTaskResult = {
-  status: "created" | "changed" | "invalid" | "failed";
+  status: "created" | "changed" | "invalid" | "unknown" | "failed";
 };
+
+// After these the API may have made the task before the answer was lost.
+const uncertainKinds: ReadonlySet<ApiErrorKind> = new Set([
+  "network",
+  "server",
+  "invalid_response",
+]);
 
 /**
  * Makes a task at the bottom of a lane, and has the page read the board again:
@@ -140,10 +158,14 @@ export async function createTaskAction(
   } catch (error) {
     // A redirect to sign-in is not the API's error, and goes on.
     if (!isApiError(error)) throw error;
-    if (staleKinds.has(error.kind)) refresh();
+    // The API answered 2xx in a shape the app does not read: the task is most
+    // likely there, and a read of the board works.
+    if (staleKinds.has(error.kind) || error.kind === "invalid_response") {
+      refresh();
+    }
     if (error.kind === "conflict") return { status: "changed" };
     console.error("Creating a task failed.", error);
-    return { status: "failed" };
+    return { status: uncertainKinds.has(error.kind) ? "unknown" : "failed" };
   }
   refresh();
   return { status: "created" };
