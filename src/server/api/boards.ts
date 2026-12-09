@@ -43,3 +43,35 @@ export async function getBoard(
     schema: boardSchema,
   });
 }
+
+export type CardPlace = {
+  /** The status of the column the card goes to. */
+  statusId: number;
+  /** Its place in that column, counted without the card. */
+  index: number;
+  /** The board's version the move was made on. */
+  version: number;
+};
+
+/**
+ * Moves a card to a place on its board, and gives the board after the move. A
+ * version that is no longer the board's gives `conflict` (BOARD_CHANGED); an
+ * index or status the API does not take gives `validation`.
+ */
+export async function moveBoardCard(
+  accessToken: string,
+  boardId: string,
+  cardId: number,
+  place: CardPlace,
+): Promise<Board> {
+  if (!isBoardId(boardId) || !isBoardId(String(cardId))) {
+    throw new ApiError("not_found");
+  }
+  return apiRequest({
+    path: `/api/v2/boards/${boardId}/cards/${cardId}/position`,
+    method: "PUT",
+    token: accessToken,
+    body: place,
+    schema: boardSchema,
+  });
+}
