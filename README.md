@@ -19,7 +19,7 @@ npm 10 (Node 22) refuses it on Linux (`npm ci` reports it out of sync).
 | `npm test`                 | Unit tests (Vitest)                                              |
 | `npm run build`            | Production build                                                 |
 | `npm run test:e2e`         | Playwright, against a production build on port 3210 (`E2E_PORT`) |
-| `npm run test:e2e:api`     | One browser flow against a running local API (see below)         |
+| `npm run test:e2e:api`     | Browser flows against a running local API (see below)            |
 | `npm run test:integration` | The API calls against a running local API (see below)            |
 
 CI (`.github/workflows/ci.yml`) runs all of them except `dev`, `test:e2e:api` and `test:integration` on every pull request

@@ -237,6 +237,61 @@ async function answer(
       : fail(response, 404, "NOT_FOUND");
   }
 
+  // Like the API: the place is a status and an index in its column counted
+  // without the card; the version must be the board's (409 BOARD_CHANGED, with
+  // the board as it is).
+  const movePath = /^\/api\/v2\/boards\/(\d+)\/cards\/(\d+)\/position$/.exec(
+    request.url ?? "",
+  );
+  if (request.method === "PUT" && movePath) {
+    const account = caller(request);
+    if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
+    if (account.away) return void response.destroy();
+    const board = account.boards.find(({ id }) => id === Number(movePath[1]));
+    const cardId = Number(movePath[2]);
+    const from = board
+      ? [...board.columns.values()].find((cards) =>
+          cards.some(({ id }) => id === cardId),
+        )
+      : undefined;
+    if (!board || !from) return fail(response, 404, "NOT_FOUND");
+    const { statusId, index, version } = await readBody(request);
+    if (version !== board.version) {
+      return fail(response, 409, "BOARD_CHANGED", boardOf(board));
+    }
+    const to = board.columns.get(Number(statusId));
+    const others = (to ?? []).filter(({ id }) => id !== cardId);
+    if (
+      !to ||
+      typeof index !== "number" ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index > others.length
+    ) {
+      return fail(response, 400, "INVALID_INPUT");
+    }
+    const card = from.splice(
+      from.findIndex(({ id }) => id === cardId),
+      1,
+    )[0];
+    others.splice(index, 0, card);
+    board.columns.set(Number(statusId), others);
+    board.version += 1;
+    return json(response, 200, boardOf(board));
+  }
+
+  // Not in the API. Moves the board's version on, as a move made elsewhere
+  // would: { email, boardId }.
+  if (route === "POST /stub/board/bump") {
+    const body = await readBody(request);
+    const board = accounts
+      .get(String(body.email))
+      ?.boards.find(({ id }) => id === body.boardId);
+    if (!board) return refuse(response);
+    board.version += 1;
+    return json(response, 200, boardOf(board));
+  }
+
   if (request.method !== "POST") return refuse(response);
   const body = await readBody(request);
 
