@@ -20,12 +20,14 @@ const toggle = (page: Page) =>
     name: /^(Toggle sidebar|Vis eller skjul sidemenyen)$/,
   });
 const pages = (page: Page) => page.getByRole("navigation", { name: "Pages" });
-const overview = (page: Page) =>
-  pages(page).getByRole("link", { name: "Overview" });
+const home = (page: Page) =>
+  pages(page).getByRole("link", { name: "Home", exact: true });
 const sheet = (page: Page) =>
   page.getByRole("dialog", { name: /^(Menu|Meny)$/ });
 const main = (page: Page) => page.getByRole("main");
-const signedIn = (page: Page) => page.getByText("Signed in as Kari Nordmann");
+// Home greets the signed-in user by their first name.
+const signedIn = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: "Hello, Kari" });
 const signInHeading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Sign in", exact: true });
 
@@ -168,14 +170,14 @@ test.describe("the shell", () => {
     await signIn(page, account);
     await expect(page.getByRole("banner")).toBeVisible();
     await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(overview(page)).toHaveAttribute("aria-current", "page");
+    await expect(home(page)).toHaveAttribute("aria-current", "page");
 
     await page.goto("/en/no-such-page");
     await expect(
       main(page).getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
-    await expect(overview(page)).toBeVisible();
-    await expect(overview(page)).not.toHaveAttribute("aria-current");
+    await expect(home(page)).toBeVisible();
+    await expect(home(page)).not.toHaveAttribute("aria-current");
     await expect(userMenuButton(page)).toHaveAccessibleName(
       `Account: Kari Nordmann ${account.email}`,
     );
@@ -191,14 +193,14 @@ test.describe("the shell", () => {
     await menu.getByRole("menuitemradio", { name: "Norsk" }).click();
     await expect(page).toHaveURL("/nb");
     await expect(page.locator("html")).toHaveAttribute("lang", "nb");
-    const oversikt = page
+    const hjem = page
       .getByRole("navigation", { name: "Sider" })
-      .getByRole("link", { name: "Oversikt" });
-    await expect(oversikt).toBeVisible();
+      .getByRole("link", { name: "Hjem", exact: true });
+    await expect(hjem).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL("/nb");
-    await expect(oversikt).toBeVisible();
+    await expect(hjem).toBeVisible();
     const again = await openUserMenu(page);
     await expect(
       again.getByRole("menuitemradio", { name: "Norsk" }),
@@ -278,10 +280,16 @@ test.describe("the shell", () => {
 
     await page.keyboard.press("Shift+Tab");
     await expect(userMenuButton(page)).toBeFocused();
+    // The board the API makes on sign-up.
     await page.keyboard.press("Shift+Tab");
-    await expect(overview(page)).toBeFocused();
+    await expect(
+      pages(page).getByRole("link", { name: "Default" }),
+    ).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(home(page)).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByRole("link", { name: "TaskBuddy" })).toBeFocused();
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await expect(userMenuButton(page)).toBeFocused();
@@ -319,7 +327,7 @@ test.describe("the shell", () => {
     expect(await contentLeft(page)).toBe(expandedWidth);
     await setExpanded(page, false);
     // The word is cut off, and the page is still named for a screen reader.
-    await expect(overview(page)).toBeVisible();
+    await expect(home(page)).toBeVisible();
 
     // From the first frame of the next document: every place the page begins.
     await page.addInitScript(() => {
@@ -411,20 +419,20 @@ test.describe("the shell", () => {
     await openUserMenu(page);
     await page.keyboard.press("Escape");
     await expect(userMenuButton(page)).toBeFocused();
-    await tabTo(page, overview(page), "Shift+Tab");
-    await expect(overview(page)).not.toHaveAttribute("aria-describedby");
+    await tabTo(page, home(page), "Shift+Tab");
+    await expect(home(page)).not.toHaveAttribute("aria-describedby");
     await expect(tooltip).toHaveCount(0);
-    await overview(page).hover();
+    await home(page).hover();
     await expect(tooltip).toHaveCount(0);
 
     await setExpanded(page, false);
-    await tabTo(page, overview(page), "Shift+Tab");
+    await tabTo(page, home(page), "Shift+Tab");
     await expect(tooltip).toBeVisible();
-    await expect(overview(page)).toHaveAttribute("aria-describedby");
+    await expect(home(page)).toHaveAttribute("aria-describedby");
     // Expanded again with the focus where it is, the tooltip goes.
     await page.keyboard.press("Control+b");
     await expect(tooltip).toHaveCount(0);
-    await expect(overview(page)).toBeFocused();
+    await expect(home(page)).toBeFocused();
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
@@ -447,8 +455,8 @@ test.describe("the shell", () => {
       await openUserMenu(page);
       await page.keyboard.press("Escape");
       await setExpanded(page, false);
-      await overview(page).hover();
-      await expect(page.getByRole("tooltip")).toHaveText("Overview");
+      await home(page).hover();
+      await expect(page.getByRole("tooltip")).toHaveText("Home");
       await setExpanded(page, true);
 
       await page.setViewportSize(phone);
@@ -479,7 +487,7 @@ test.describe("the shell", () => {
       name: "Something is wrong on our side.",
     });
     await expect(ourFault).toBeVisible();
-    await expect(overview(page)).toBeVisible();
+    await expect(home(page)).toBeVisible();
     await expect(userMenuButton(page)).toHaveAccessibleName("Account");
 
     // Trying again brings the user back in the sidebar too.
@@ -514,11 +522,11 @@ test.describe("the shell at 375 px", () => {
   }) => {
     await signIn(page, await existingAccount(request));
     await expect(signedIn(page)).toBeVisible();
-    await expect(overview(page)).toBeHidden();
+    await expect(home(page)).toBeHidden();
     expect(await contentLeft(page)).toBe(0);
 
     const dialog = await openSheet(page);
-    await expect(overview(page)).toHaveAttribute("aria-current", "page");
+    await expect(home(page)).toHaveAttribute("aria-current", "page");
     for (let stop = 0; stop < 6; stop += 1) {
       await expect(dialog.locator(":focus")).toHaveCount(1);
       await page.keyboard.press("Tab");
@@ -529,7 +537,7 @@ test.describe("the shell at 375 px", () => {
 
     // A page chosen in the sheet is shown, not covered by it.
     await openSheet(page);
-    await overview(page).click();
+    await home(page).click();
     await expect(dialog).toBeHidden();
   });
 
@@ -540,7 +548,7 @@ test.describe("the shell at 375 px", () => {
     await signIn(page, await existingAccount(request));
     await expect(signedIn(page)).toBeVisible();
     const brand = page.getByRole("link", { name: "TaskBuddy" });
-    for (const stop of [brand, overview(page), userMenuButton(page)]) {
+    for (const stop of [brand, home(page), userMenuButton(page)]) {
       const dialog = await openSheet(page);
       await tabTo(page, stop);
       await page.keyboard.press("Escape");

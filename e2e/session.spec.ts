@@ -34,8 +34,9 @@ async function spoil(context: BrowserContext, name: string) {
   await context.addCookies([{ ...cookie!, value: "not.a.token" }]);
 }
 
-const signedInAs = (page: Page, name = "Kari Nordmann") =>
-  page.getByText(`Signed in as ${name}`);
+// Home greets the signed-in user by their first name.
+const signedInAs = (page: Page, firstName = "Kari") =>
+  page.getByRole("heading", { level: 1, name: `Hello, ${firstName}` });
 const signInHeading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Sign in", exact: true });
 const signOutButton = (page: Page) =>
@@ -183,7 +184,7 @@ test.describe("with a session", () => {
       await existingAccount(request, { ...newAccount(), firstName: "Ola" }),
     );
     await otherPage.reload();
-    await expect(signedInAs(otherPage, "Ola Nordmann")).toBeVisible();
+    await expect(signedInAs(otherPage, "Ola")).toBeVisible();
     await expect(signedInAs(otherPage)).toHaveCount(0);
     await other.close();
 

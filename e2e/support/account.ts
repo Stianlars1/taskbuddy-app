@@ -69,3 +69,31 @@ export async function signIn(
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/en");
 }
+
+export type StubCardInput = {
+  /** The status's code: "CREATED", "IN_PROGRESS", ... */
+  status: string;
+  title: string;
+  priority?: "LOW" | "MEDIUM" | "HIGH";
+  dueDate?: string;
+  tags?: string[];
+  commentCount?: number;
+  attachmentCount?: number;
+};
+
+/**
+ * Gives the account a board with these cards, which the real API has no way
+ * to do yet. Answers the board as GET /api/v2/boards/{id} would.
+ */
+export async function addBoard(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  name: string,
+  cards: StubCardInput[] = [],
+): Promise<{ id: number; version: number }> {
+  const response = await request.post(`${stubURL}/stub/board`, {
+    data: { email, name, cards },
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as { id: number; version: number };
+}
