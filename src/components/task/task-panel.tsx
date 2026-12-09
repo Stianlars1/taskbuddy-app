@@ -118,6 +118,13 @@ export function TaskPanel({
           <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
           <Dialog.Content
             aria-describedby={undefined}
+            // The panel itself takes the focus, so it is read from its title;
+            // Tab goes on to the close button.
+            tabIndex={-1}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              (event.currentTarget as HTMLElement | null)?.focus();
+            }}
             onCloseAutoFocus={(event) => {
               // Back to the card the task was opened from, when it is there.
               event.preventDefault();

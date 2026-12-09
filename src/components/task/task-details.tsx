@@ -76,19 +76,31 @@ function StatusChip({ status }: { status: TaskView["status"] }) {
 function Prop({
   icon: Icon,
   label,
+  className,
   children,
 }: {
   icon: typeof Tag;
   label: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <>
-      <dt className="flex h-9 items-center gap-2 text-[13px] text-muted-foreground">
+      <dt
+        className={cn(
+          "flex h-9 items-center gap-2 text-[13px] text-muted-foreground",
+          className,
+        )}
+      >
         <Icon aria-hidden="true" className="size-4 flex-none" />
         {label}
       </dt>
-      <dd className="flex min-h-9 min-w-0 flex-wrap items-center gap-1.5 text-[13px] font-medium">
+      <dd
+        className={cn(
+          "flex min-h-9 min-w-0 flex-wrap items-center gap-1.5 text-[13px] font-medium",
+          className,
+        )}
+      >
         {children}
       </dd>
     </>
@@ -130,7 +142,12 @@ function Properties({ task }: { task: TaskView }) {
   const tLevel = useTranslations("Board.priority");
   return (
     <dl className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 max-md:grid-cols-[104px_minmax(0,1fr)]">
-      <Prop icon={CircleDot} label={t("props.status")}>
+      {/* On a phone the status is in the panel's head, as the design has it. */}
+      <Prop
+        icon={CircleDot}
+        label={t("props.status")}
+        className="max-md:hidden"
+      >
         <StatusChip status={task.status} />
       </Prop>
       <Prop icon={SignalHigh} label={t("props.priority")}>

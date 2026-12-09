@@ -4,7 +4,9 @@ import { setTimeout } from "node:timers/promises";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { refreshTokens, signIn, signUp } from "@/server/api/auth";
+import { getBoard, getBoards } from "@/server/api/boards";
 import { apiBaseUrl } from "@/server/api/client";
+import { createTask, getTask } from "@/server/api/tasks";
 import { getBasicUser } from "@/server/api/user";
 import { writeSessionCookies } from "@/server/session/cookies";
 import { refreshOnce } from "@/server/session/refresh";
@@ -27,6 +29,32 @@ beforeAll(async () => {
 });
 
 describe("the API and the app agree", () => {
+  it("on reading one task, and on a task that is not there", async () => {
+    const { accessToken } = await signIn(account);
+    const [{ id: boardId }] = await getBoards(accessToken);
+    const board = await getBoard(accessToken, String(boardId));
+    const statusId = board.columns.find(
+      ({ code }) => code === "CREATED",
+    )!.statusId;
+    const { task } = await createTask(accessToken, {
+      boardId,
+      statusId,
+      title: "Read me",
+    });
+    // getTask parses the answer with the app's schema of the task.
+    expect(await getTask(accessToken, task.id)).toMatchObject({
+      id: task.id,
+      title: "Read me",
+      statusId,
+      boardIds: [boardId],
+      checklist: { done: 0, total: 0, items: [] },
+      attachments: [],
+    });
+    await expect(getTask(accessToken, 999_999_999)).rejects.toMatchObject({
+      kind: "not_found",
+    });
+  });
+
   it("on signing in and reading the user", async () => {
     const session = await signIn(account);
     expect(session.user.email).toBe(account.email);

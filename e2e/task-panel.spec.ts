@@ -88,6 +88,7 @@ test.describe("The task panel", () => {
     const dialog = panel(page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAccessibleName(frontPage.title);
+    await expect(dialog).toBeFocused();
     await expect(dialog.getByText("Launch/In progress")).toBeVisible();
 
     const props = dialog.locator("dl");
@@ -292,6 +293,15 @@ test.describe("The task panel on a phone", () => {
       .toEqual([0, 40, 390, 804]);
     // The status is in the head; the board's name is not.
     await expect(dialog.getByText("Launch/In progress")).toBeHidden();
+    await expect(dialog.locator("dl dt")).toHaveText([
+      "Status",
+      "Priority",
+      "Due date",
+      "Tags",
+      "Assignee",
+    ]);
+    await expect(dialog.locator("dl dt").first()).toBeHidden();
+    await expect(dialog.locator("[data-status]").first()).toBeVisible();
     // Nothing on the page scrolls sideways.
     expect(
       await page.evaluate(
