@@ -100,14 +100,20 @@ test("a card dragged with the mouse is in the same place after a reload", async 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/en");
   await page.goto(`/en/boards/${boardId}`);
-  await expect(titles(page, "In progress")).toHaveText(["Charlie", "Delta"]);
+  // The API orders cards it has not had moved by v1's order: read it.
+  await expect(titles(page, "In progress")).toHaveCount(2);
+  await expect(titles(page, "Created")).toHaveCount(2);
+  const [first, second] = await titles(page, "In progress").allTextContents();
+  const [held, stays] = await titles(page, "Created").allTextContents();
+  const after = [first, held, second];
 
-  // Alpha, from Created, onto the lower half of Charlie: between the two.
+  // The first card of Created onto the lower half of the first card of In
+  // progress: between the two.
   const from = (await page
-    .getByRole("button", { name: "Alpha", exact: true })
+    .getByRole("button", { name: held, exact: true })
     .boundingBox())!;
   const onto = (await page
-    .getByRole("button", { name: "Charlie", exact: true })
+    .getByRole("button", { name: first, exact: true })
     .boundingBox())!;
   await page.mouse.move(from.x + 24, from.y + 16);
   await page.mouse.down();
@@ -122,19 +128,11 @@ test("a card dragged with the mouse is in the same place after a reload", async 
   );
   await page.mouse.up();
   expect((await moved).ok()).toBe(true);
-  await expect(titles(page, "In progress")).toHaveText([
-    "Charlie",
-    "Alpha",
-    "Delta",
-  ]);
+  await expect(titles(page, "In progress")).toHaveText(after);
 
   await page.reload();
-  await expect(titles(page, "In progress")).toHaveText([
-    "Charlie",
-    "Alpha",
-    "Delta",
-  ]);
-  await expect(titles(page, "Created")).toHaveText(["Bravo"]);
+  await expect(titles(page, "In progress")).toHaveText(after);
+  await expect(titles(page, "Created")).toHaveText([stays]);
 
   // And the API has it so, with its version moved on.
   const board = await call<Board>(
@@ -148,6 +146,6 @@ test("a card dragged with the mouse is in the same place after a reload", async 
     board.columns
       .find(({ code }) => code === "IN_PROGRESS")!
       .cards.map(({ title }) => title),
-  ).toEqual(["Charlie", "Alpha", "Delta"]);
+  ).toEqual(after);
   expect(board.version).toBeGreaterThan(0);
 });
