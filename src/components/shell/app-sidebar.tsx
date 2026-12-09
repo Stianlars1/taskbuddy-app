@@ -6,14 +6,20 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { initials } from "@/lib/initials";
 import { isApiError } from "@/server/api/errors";
+import { getMyBoards } from "@/server/boards/my-boards";
 import { getCurrentUser } from "@/server/session/current-user";
 
 import {
+  BoardLinks,
+  type NavBoard,
   NavMenu,
   NavMenuFallback,
   type NavTexts,
@@ -27,17 +33,13 @@ import { type Identity, UserMenu, type UserMenuTexts } from "./user-menu";
  * it but the user is made when the app is built, and is the same for everyone.
  */
 export async function AppSidebar() {
-  const [shell, pages, language, theme, logout] = await Promise.all([
+  const [shell, language, theme, logout] = await Promise.all([
     getTranslations("Shell"),
-    getTranslations("Sidebar"),
     getTranslations("Language"),
     getTranslations("Theme"),
     getTranslations("Buttons.logout"),
   ]);
-  const navTexts: NavTexts = {
-    label: shell("navigation"),
-    overview: pages("Overview"),
-  };
+  const navTexts: NavTexts = { home: shell("home") };
   const userTexts: UserMenuTexts = {
     account: shell("account"),
     language: language("trigger"),
@@ -61,9 +63,19 @@ export async function AppSidebar() {
         <SidebarBrand />
       </SidebarHeader>
       <SidebarContent>
-        <Suspense fallback={<NavMenuFallback texts={navTexts} />}>
-          <NavMenu texts={navTexts} />
-        </Suspense>
+        <nav aria-label={shell("navigation")}>
+          <Suspense fallback={<NavMenuFallback texts={navTexts} />}>
+            <NavMenu texts={navTexts} />
+          </Suspense>
+          <SidebarGroup>
+            <SidebarGroupLabel>{shell("boards")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <Suspense fallback={<BoardsSkeleton />}>
+                <SidebarBoards empty={shell("noBoards")} />
+              </Suspense>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </nav>
       </SidebarContent>
       <SidebarFooter>
         <Suspense fallback={<UserSkeleton />}>
@@ -72,6 +84,41 @@ export async function AppSidebar() {
       </SidebarFooter>
     </Sidebar>
   );
+}
+
+/** Two lines where the boards come. */
+function BoardsSkeleton() {
+  return (
+    <div className="flex flex-col gap-1">
+      {[0, 1].map((line) => (
+        <div key={line} className="flex h-8 items-center gap-2 px-2">
+          <Skeleton className="size-4 shrink-0 rounded-sm" />
+          <Skeleton className="h-3.5 w-28 group-data-[collapsible=icon]:hidden" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The user's boards. When the API is away the list is left out, as the user is
+ * in `SidebarUser`, so that the shell stays and the page says what is wrong.
+ */
+export async function SidebarBoards({ empty }: { empty: string }) {
+  let boards: NavBoard[];
+  try {
+    boards = (await getMyBoards()).map(({ id, name, taskCount }) => ({
+      id,
+      name,
+      taskCount,
+    }));
+  } catch (error) {
+    unstable_rethrow(error);
+    if (!isApiError(error)) throw error;
+    console.error(`The sidebar is shown without the boards. ${error.message}`);
+    return null;
+  }
+  return <BoardLinks boards={boards} empty={empty} />;
 }
 
 /** As large as the button it waits for, collapsed or not: nothing moves. */

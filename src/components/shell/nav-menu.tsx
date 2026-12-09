@@ -1,6 +1,8 @@
 "use client";
 
-import { LayoutDashboard } from "lucide-react";
+import { House } from "lucide-react";
+
+import { BoardIcon } from "@/components/board/board-icon";
 
 import { Logo } from "@/components/brand/logo";
 import {
@@ -14,13 +16,16 @@ import {
 import { Link, usePathname } from "@/i18n/navigation";
 
 export type NavTexts = {
-  /** Names the list of pages for a screen reader. */
-  label: string;
-  overview: string;
+  home: string;
 };
 
 // Only what exists. A page that comes gets its line here.
-const pages = [{ href: "/", text: "overview", icon: LayoutDashboard }] as const;
+const pages = [{ href: "/", text: "home", icon: House }] as const;
+
+// The design marks the page that is showing with its own colour, not the
+// hover colour shadcn/ui gives it.
+const selected =
+  "data-active:bg-selected data-active:font-semibold data-active:text-selected-foreground";
 
 function Pages({
   texts,
@@ -33,32 +38,31 @@ function Pages({
   onNavigate?: () => void;
 }) {
   return (
-    <nav aria-label={texts.label}>
-      <SidebarGroup>
-        <SidebarGroupContent>
-          <SidebarMenu>
-            {pages.map(({ href, text, icon: Icon }) => (
-              <SidebarMenuItem key={href}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={current === href}
-                  tooltip={texts[text]}
+    <SidebarGroup>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {pages.map(({ href, text, icon: Icon }) => (
+            <SidebarMenuItem key={href}>
+              <SidebarMenuButton
+                asChild
+                isActive={current === href}
+                tooltip={texts[text]}
+                className={selected}
+              >
+                <Link
+                  href={href}
+                  aria-current={current === href ? "page" : undefined}
+                  onClick={onNavigate}
                 >
-                  <Link
-                    href={href}
-                    aria-current={current === href ? "page" : undefined}
-                    onClick={onNavigate}
-                  >
-                    <Icon aria-hidden="true" />
-                    <span>{texts[text]}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
-    </nav>
+                  <Icon aria-hidden="true" />
+                  <span>{texts[text]}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
   );
 }
 
@@ -82,6 +86,82 @@ export function NavMenu({ texts }: { texts: NavTexts }) {
 /** The same list with no page marked: nothing moves when the real one comes. */
 export function NavMenuFallback({ texts }: { texts: NavTexts }) {
   return <Pages texts={texts} current={null} />;
+}
+
+export type NavBoard = { id: number; name: string; taskCount: number };
+
+function BoardList({
+  boards,
+  current,
+  empty,
+  onNavigate,
+}: {
+  boards: NavBoard[];
+  current: string | null;
+  empty: string;
+  onNavigate?: () => void;
+}) {
+  if (boards.length === 0) {
+    return (
+      <p className="px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+        {empty}
+      </p>
+    );
+  }
+  return (
+    <SidebarMenu>
+      {boards.map(({ id, name, taskCount }) => {
+        const href = `/boards/${id}`;
+        const isCurrent = current === href;
+        return (
+          <SidebarMenuItem key={id}>
+            <SidebarMenuButton
+              asChild
+              isActive={isCurrent}
+              tooltip={name}
+              className={selected}
+            >
+              <Link
+                href={href}
+                aria-current={isCurrent ? "page" : undefined}
+                onClick={onNavigate}
+              >
+                <BoardIcon className="size-4 gap-px p-[3px]" />
+                <span className="truncate">{name}</span>
+                {/* On Home, the same count is in words. */}
+                <span
+                  aria-hidden="true"
+                  className="ml-auto text-xs font-medium text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden"
+                >
+                  {taskCount}
+                </span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        );
+      })}
+    </SidebarMenu>
+  );
+}
+
+/** The user's boards, with the one that is showing marked. */
+export function BoardLinks({
+  boards,
+  empty,
+}: {
+  boards: NavBoard[];
+  empty: string;
+}) {
+  const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
+  return (
+    <BoardList
+      boards={boards}
+      current={pathname}
+      empty={empty}
+      onNavigate={() => setOpenMobile(false)}
+    />
+  );
 }
 
 /**
