@@ -77,3 +77,13 @@ export function formatDay(
   // out when nothing follows it.
   return sameYear ? text.replace(/\.$/, "") : text;
 }
+
+/** The whole day, the year always with it: "8. des. 2026" or "Dec 8, 2026". */
+export function formatFullDay(day: CalendarDay, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(utcOf(day));
+}

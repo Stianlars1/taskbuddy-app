@@ -37,7 +37,9 @@
       "IN_PROGRESS": "Under arbeid",
       "PENDING": "Venter",
       "ON_HOLD": "På vent",
-      "COMPLETED": "Ferdig"
+      "COMPLETED": "Ferdig",
+      "CANCELLED": "Avbrutt",
+      "DELETED": "Slettet"
     },
     "empty": {
       "CREATED": "Ingen nye oppgaver.",
@@ -82,13 +84,64 @@
     },
     "drag": {
       "roleDescription": "flyttbart kort",
-      "instructions": "For å flytte et kort, trykk mellomrom eller enter. Bruk piltastene for å flytte det i kolonnen eller til en annen kolonne. Trykk mellomrom eller enter igjen for å slippe det, eller escape for å avbryte.",
+      "instructions": "For å flytte et kort, trykk mellomrom. Bruk piltastene for å flytte det i kolonnen eller til en annen kolonne. Trykk mellomrom eller enter igjen for å slippe det, eller escape for å avbryte. Trykk enter for å åpne kortet.",
       "picked": "{title} er plukket opp. Det er i {lane}, plass {place} av {count}.",
       "over": "{title} er nå i {lane}, plass {place} av {count}.",
       "dropped": "{title} ble sluppet i {lane}, plass {place} av {count}.",
       "cancelled": "Flyttingen av {title} ble avbrutt. Kortet er tilbake i {lane}.",
       "changed": "Tavla ble endret et annet sted, så kortet ble ikke flyttet. Tavla viser nå den nyeste versjonen: prøv igjen.",
       "failed": "Kortet kunne ikke flyttes. Det er tilbake der det var. Prøv igjen om litt."
+    }
+  },
+  "TaskPanel": {
+    "close": "Lukk",
+    "loading": "Henter oppgaven …",
+    "notFound": {
+      "title": "Fant ikke oppgaven",
+      "body": "Den kan være slettet, eller den ligger på en annen tavle."
+    },
+    "failed": {
+      "title": "Kunne ikke hente oppgaven",
+      "body": "Prøv igjen om litt.",
+      "retry": "Prøv igjen"
+    },
+    "where": "{board} / {status}",
+    "unknownStatus": "Ukjent status",
+    "props": {
+      "status": "Status",
+      "priority": "Prioritet",
+      "due": "Forfallsdato",
+      "tags": "Tagger",
+      "assignee": "Ansvarlig"
+    },
+    "noPriority": "Ingen",
+    "noDue": "Ingen frist",
+    "noTags": "Ingen tagger",
+    "noAssignee": "Ingen",
+    "unnamed": "Uten navn",
+    "due": {
+      "today": "I dag, {date}",
+      "overdue": "{date}, forfalt",
+      "date": "{date}"
+    },
+    "description": {
+      "heading": "Beskrivelse",
+      "empty": "Ingen beskrivelse.",
+      "imagesRemoved": "{count, plural, one {# bilde} other {# bilder}} i teksten vises ikke: appen viser ikke lenger bilder."
+    },
+    "checklist": {
+      "heading": "Sjekkliste",
+      "count": "{done} av {total}",
+      "progress": "{done} av {total} ferdig",
+      "done": "Ferdig",
+      "notDone": "Ikke ferdig",
+      "empty": "Ingen punkter i sjekklisten."
+    },
+    "attachments": {
+      "heading": "Vedlegg",
+      "count": "{count, plural, one {# fil} other {# filer}}",
+      "empty": "Ingen vedlegg.",
+      "unknownSize": "Ukjent størrelse"
     }
   },
   "Shell": {

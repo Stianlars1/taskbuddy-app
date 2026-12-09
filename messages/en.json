@@ -37,7 +37,9 @@
       "IN_PROGRESS": "In progress",
       "PENDING": "Pending",
       "ON_HOLD": "On hold",
-      "COMPLETED": "Done"
+      "COMPLETED": "Done",
+      "CANCELLED": "Cancelled",
+      "DELETED": "Deleted"
     },
     "empty": {
       "CREATED": "No new tasks.",
@@ -82,13 +84,64 @@
     },
     "drag": {
       "roleDescription": "movable card",
-      "instructions": "To move a card, press space or enter. Use the arrow keys to move it within its lane or to another lane. Press space or enter again to drop it, or escape to cancel.",
+      "instructions": "To move a card, press space. Use the arrow keys to move it within its lane or to another lane. Press space or enter again to drop it, or escape to cancel. Press enter to open the card.",
       "picked": "Picked up {title}. It is in {lane}, place {place} of {count}.",
       "over": "{title} is now in {lane}, place {place} of {count}.",
       "dropped": "{title} was dropped in {lane}, place {place} of {count}.",
       "cancelled": "Moving {title} was cancelled. It is back in {lane}.",
       "changed": "The board was changed somewhere else, so the card was not moved. The board now shows the latest version: try again.",
       "failed": "The card could not be moved. It is back where it was. Try again in a moment."
+    }
+  },
+  "TaskPanel": {
+    "close": "Close",
+    "loading": "Loading the task …",
+    "notFound": {
+      "title": "Task not found",
+      "body": "It may have been deleted, or it is on another board."
+    },
+    "failed": {
+      "title": "The task could not be loaded",
+      "body": "Try again in a moment.",
+      "retry": "Try again"
+    },
+    "where": "{board} / {status}",
+    "unknownStatus": "Unknown status",
+    "props": {
+      "status": "Status",
+      "priority": "Priority",
+      "due": "Due date",
+      "tags": "Tags",
+      "assignee": "Assignee"
+    },
+    "noPriority": "None",
+    "noDue": "No due date",
+    "noTags": "No tags",
+    "noAssignee": "Nobody",
+    "unnamed": "No name",
+    "due": {
+      "today": "Today, {date}",
+      "overdue": "{date}, overdue",
+      "date": "{date}"
+    },
+    "description": {
+      "heading": "Description",
+      "empty": "No description.",
+      "imagesRemoved": "{count, plural, one {# image} other {# images}} in the text {count, plural, one {is} other {are}} not shown: the app no longer shows images."
+    },
+    "checklist": {
+      "heading": "Checklist",
+      "count": "{done} of {total}",
+      "progress": "{done} of {total} done",
+      "done": "Done",
+      "notDone": "Not done",
+      "empty": "No checklist items."
+    },
+    "attachments": {
+      "heading": "Attachments",
+      "count": "{count, plural, one {# file} other {# files}}",
+      "empty": "No attachments.",
+      "unknownSize": "Size unknown"
     }
   },
   "Shell": {

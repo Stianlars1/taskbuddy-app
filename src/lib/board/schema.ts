@@ -5,7 +5,8 @@ import { isCalendarDay } from "@/lib/date/calendar";
 // The shapes of /api/v2/boards. Shared by the server, which parses the API's
 // answers, and the board in the browser, which gets them as props.
 
-const id = z.number().int().positive();
+export const idSchema = z.number().int().positive();
+const id = idSchema;
 
 export const boardSummarySchema = z.object({
   id,
@@ -21,12 +22,27 @@ export const boardSummariesSchema = z.array(boardSummarySchema);
 
 export const priorities = ["LOW", "MEDIUM", "HIGH"] as const;
 
+export const prioritySchema = z.enum(priorities);
+export const dueDateSchema = z
+  .string()
+  .refine(isCalendarDay, "Not a calendar day.")
+  .nullable();
+export const tagSchema = z.object({ id, name: z.string() });
+
+/** Today only the board's owner can be assigned. */
+export const assigneeSchema = z.object({
+  id,
+  /** One or two letters, or "" when the user has no name. */
+  initials: z.string(),
+  name: z.string(),
+});
+
 export const cardSchema = z.object({
   id,
   title: z.string(),
-  priority: z.enum(priorities).nullable(),
-  dueDate: z.string().refine(isCalendarDay, "Not a calendar day.").nullable(),
-  tags: z.array(z.object({ id, name: z.string() })),
+  priority: prioritySchema.nullable(),
+  dueDate: dueDateSchema,
+  tags: z.array(tagSchema),
   commentCount: z.number().int().nonnegative(),
   attachmentCount: z.number().int().nonnegative(),
   /** Always there: 0 of 0 is a card without a checklist. */
@@ -34,15 +50,7 @@ export const cardSchema = z.object({
     done: z.number().int().nonnegative(),
     total: z.number().int().nonnegative(),
   }),
-  /** Today only the board's owner can be assigned. */
-  assignee: z
-    .object({
-      id,
-      /** One or two letters, or "" when the user has no name. */
-      initials: z.string(),
-      name: z.string(),
-    })
-    .nullable(),
+  assignee: assigneeSchema.nullable(),
 });
 
 export const columnSchema = z.object({

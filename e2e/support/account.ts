@@ -82,6 +82,11 @@ export type StubCardInput = {
   checklist?: { done: number; total: number };
   /** Assigned to the board's owner. */
   assigned?: boolean;
+  /** Only the task panel shows these. Items and files win over the counts. */
+  description?: string;
+  content?: string;
+  checklistItems?: { text: string; done: boolean }[];
+  attachments?: { fileName: string; mimeType: string; size: number | null }[];
 };
 
 /**
@@ -93,10 +98,17 @@ export async function addBoard(
   { email }: Pick<TestAccount, "email">,
   name: string,
   cards: StubCardInput[] = [],
-): Promise<{ id: number; version: number }> {
+): Promise<StubBoardAnswer> {
   const response = await request.post(`${stubURL}/stub/board`, {
     data: { email, name, cards },
   });
   expect(response.status()).toBe(200);
-  return (await response.json()) as { id: number; version: number };
+  return (await response.json()) as StubBoardAnswer;
 }
+
+/** What the tests read of a board the stub answers. */
+export type StubBoardAnswer = {
+  id: number;
+  version: number;
+  columns: { cards: { id: number; title: string }[] }[];
+};

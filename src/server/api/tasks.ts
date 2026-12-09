@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import { type Task, taskSchema } from "@/lib/task/schema";
+
 import { apiRequest } from "./client";
 
 export type NewTask = {
@@ -36,5 +38,17 @@ export function createTask(
     token: accessToken,
     body: task,
     schema: createdSchema,
+  });
+}
+
+/**
+ * One task with everything about it but its files' contents. Another user's
+ * task, like one that does not exist, gives `not_found`.
+ */
+export function getTask(accessToken: string, taskId: number): Promise<Task> {
+  return apiRequest({
+    path: `/api/v2/tasks/${taskId}`,
+    token: accessToken,
+    schema: taskSchema,
   });
 }
