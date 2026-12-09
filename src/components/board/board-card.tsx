@@ -1,6 +1,12 @@
 "use client";
 
-import { CalendarDays, MessageSquare, Paperclip } from "lucide-react";
+import {
+  CalendarDays,
+  ListChecks,
+  MessageSquare,
+  Paperclip,
+  UserRound,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { TagTone } from "@/lib/board/columns";
@@ -80,14 +86,43 @@ function Count({
   spoken,
 }: {
   icon: typeof MessageSquare;
-  count: number;
+  count: number | string;
   spoken: string;
 }) {
   return (
-    <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground">
+    <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
       <Icon aria-hidden="true" className="size-3.5" />
       <span aria-hidden="true">{count}</span>
       <span className="sr-only">{spoken}</span>
+    </span>
+  );
+}
+
+/**
+ * Who the card is assigned to: their initials, or a figure when they have no
+ * name. The name is said, and shown on hover.
+ */
+function Assignee({
+  assignee,
+}: {
+  assignee: NonNullable<CardView["assignee"]>;
+}) {
+  const t = useTranslations("Board");
+  return (
+    <span
+      title={assignee.name || undefined}
+      className="inline-flex size-6 flex-none items-center justify-center rounded-full bg-primary text-[10px] font-semibold tracking-[0.02em] text-primary-foreground"
+    >
+      {assignee.initials ? (
+        <span aria-hidden="true">{assignee.initials}</span>
+      ) : (
+        <UserRound aria-hidden="true" className="size-3.5" />
+      )}
+      <span className="sr-only">
+        {assignee.name
+          ? t("assignee", { name: assignee.name })
+          : t("assigneeUnnamed")}
+      </span>
     </span>
   );
 }
@@ -99,8 +134,10 @@ export function BoardCard({ card, done }: { card: CardView; done: boolean }) {
   const hasMeta =
     card.due ||
     card.priority ||
+    card.checklist.total > 0 ||
     card.commentCount > 0 ||
-    card.attachmentCount > 0;
+    card.attachmentCount > 0 ||
+    card.assignee;
 
   return (
     <article
@@ -136,6 +173,13 @@ export function BoardCard({ card, done }: { card: CardView; done: boolean }) {
         <div className="flex min-h-[22px] items-center gap-2.5">
           {card.due && <Due due={card.due} />}
           <div className="ml-auto flex items-center gap-2">
+            {card.checklist.total > 0 && (
+              <Count
+                icon={ListChecks}
+                count={`${card.checklist.done}/${card.checklist.total}`}
+                spoken={t("checklist", card.checklist)}
+              />
+            )}
             {card.commentCount > 0 && (
               <Count
                 icon={MessageSquare}
@@ -151,6 +195,7 @@ export function BoardCard({ card, done }: { card: CardView; done: boolean }) {
               />
             )}
             {card.priority && <PriorityBars priority={card.priority} />}
+            {card.assignee && <Assignee assignee={card.assignee} />}
           </div>
         </div>
       )}
