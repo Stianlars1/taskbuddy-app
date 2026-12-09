@@ -112,6 +112,23 @@ test.describe("A board", () => {
     await expect(page.getByText("Print flyers")).toHaveCount(0);
   });
 
+  test("at 375 px scrolls its lanes, not the page, sideways", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", launch);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, account);
+    await page.goto(`/en/boards/${board.id}`);
+    await expect(page.getByRole("region", { name: "Done" })).toBeAttached();
+    const widths = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth,
+      window: document.documentElement.clientWidth,
+    }));
+    expect(widths.page).toBe(widths.window);
+  });
+
   test("is in Norwegian under /nb", async ({ page, request }) => {
     const account = await existingAccount(request);
     const board = await addBoard(request, account, "Lansering", launch);

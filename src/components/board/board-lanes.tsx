@@ -53,10 +53,14 @@ function Lane({ lane }: { lane: LaneView }) {
   );
 }
 
-/** The table the lanes stand on. It scrolls sideways when they do not fit. */
+/**
+ * The table the lanes stand on. It scrolls sideways when they do not fit. It is
+ * `relative` so that the screen-reader texts in it (absolute) are held inside
+ * it: placed against the page, they made a phone's page scroll sideways.
+ */
 export function BoardLanes({ lanes }: { lanes: LaneView[] }) {
   return (
-    <div className="mx-2 mb-4 flex-1 overflow-x-auto rounded-[18px] bg-table p-2 md:mx-4 md:p-4">
+    <div className="relative mx-2 mb-4 flex-1 overflow-x-auto rounded-[18px] bg-table p-2 md:mx-4 md:p-4">
       <div className="grid min-h-full auto-cols-[minmax(16rem,1fr)] grid-flow-col items-start gap-3 md:auto-cols-[minmax(200px,1fr)]">
         {lanes.map((lane) => (
           <Lane key={lane.statusId} lane={lane} />
