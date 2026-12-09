@@ -64,7 +64,8 @@ export async function moveCardAction(
     if (!isApiError(error)) throw error;
     if (staleKinds.has(error.kind)) refresh();
     if (error.kind === "conflict") return { status: "changed" };
-    // The error names the kind and the status, not the request.
+    // The error names the kind, the status and the network fault (or the
+    // paths of a shape the API broke), not the request or the token.
     console.error("Moving a card failed.", error);
     return { status: "failed" };
   }
