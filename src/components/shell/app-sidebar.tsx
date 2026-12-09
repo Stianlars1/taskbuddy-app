@@ -68,7 +68,11 @@ export async function AppSidebar() {
             <NavMenu texts={navTexts} />
           </Suspense>
           <SidebarGroup>
-            <SidebarGroupLabel>{shell("boards")}</SidebarGroupLabel>
+            {/* Collapsed, the label is hidden over the link above it: it must not
+                take that link's pointer. */}
+            <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">
+              {shell("boards")}
+            </SidebarGroupLabel>
             <SidebarGroupContent>
               <Suspense fallback={<BoardsSkeleton />}>
                 <SidebarBoards empty={shell("noBoards")} />
