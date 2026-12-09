@@ -1,10 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Locator, test, type Page } from "@playwright/test";
 
 import { existingAccount, signIn } from "./support/account";
 import { userMenuButton } from "./support/shell";
 
-const light = { background: "rgb(243, 244, 246)", text: "rgb(26, 32, 41)" };
-const dark = { background: "rgb(2, 8, 23)", text: "rgb(233, 239, 247)" };
+const light = { background: "rgb(242, 243, 246)", text: "rgb(40, 43, 50)" };
+const dark = { background: "rgb(7, 7, 8)", text: "rgb(218, 222, 230)" };
 
 const colors = (page: Page) =>
   page.evaluate(() => {
@@ -97,23 +97,24 @@ test.describe("theme", () => {
       });
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
-    expect(await destructiveText()).toBe("rgb(127, 29, 29)");
+    expect(await destructiveText()).toBe("rgb(198, 22, 55)");
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    expect(await destructiveText()).toBe("rgb(248, 113, 113)");
+    expect(await destructiveText()).toBe("rgb(255, 140, 142)");
   });
 
   test("the wordmark is set in Inter and the text in Geist", async ({
     page,
   }) => {
     await page.goto("/");
-    const family = (selector: string) =>
-      page.evaluate(
-        (s) => getComputedStyle(document.querySelector(s)!).fontFamily,
-        selector,
-      );
-    expect(await family("h1")).toContain("Inter");
-    expect(await family("body")).toContain("Geist");
+    const family = (text: Locator) =>
+      text.evaluate((element) => getComputedStyle(element).fontFamily);
+    // The wordmark is the sidebar's brand link, which goes to Home.
+    const wordmark = page
+      .getByRole("link", { name: "TaskBuddy", exact: true })
+      .getByText("TaskBuddy", { exact: true });
+    expect(await family(wordmark)).toContain("Inter");
+    expect(await family(page.locator("body"))).toContain("Geist");
 
     // The declared family is not enough: the font files must have loaded.
     const loaded = await page.evaluate(async () => {

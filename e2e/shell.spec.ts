@@ -426,8 +426,10 @@ test.describe("the shell", () => {
     await expect(tooltip).toHaveCount(0);
 
     await setExpanded(page, false);
+    // On the way back the focus passes the board links, whose tooltips may
+    // still be on their way out.
     await tabTo(page, home(page), "Shift+Tab");
-    await expect(tooltip).toBeVisible();
+    await expect(tooltip.filter({ hasText: "Home" })).toBeVisible();
     await expect(home(page)).toHaveAttribute("aria-describedby");
     // Expanded again with the focus where it is, the tooltip goes.
     await page.keyboard.press("Control+b");
@@ -615,7 +617,10 @@ test.describe("the shell at 375 px", () => {
 
     for (const language of ["en", "nb"]) {
       await page.goto(`/${language}`);
-      await expect(main(page).getByText(name)).toBeVisible();
+      // Home greets the user by their first name.
+      await expect(
+        main(page).getByRole("heading", { level: 1, name: account.firstName }),
+      ).toBeVisible();
       expect(await sideways(page)).toBe(0);
 
       await openSheet(page);
