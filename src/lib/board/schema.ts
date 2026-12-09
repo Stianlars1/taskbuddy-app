@@ -13,6 +13,8 @@ export const boardSummarySchema = z.object({
   isDefault: z.boolean(),
   /** Every card on the board, those in the bin included. */
   taskCount: z.number().int().nonnegative(),
+  /** The cards that are not cancelled or deleted: the ones in the lanes. */
+  visibleTaskCount: z.number().int().nonnegative(),
 });
 
 export const boardSummariesSchema = z.array(boardSummarySchema);

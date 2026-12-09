@@ -56,7 +56,15 @@ const board = {
 
 describe("the user's boards", () => {
   it("are asked for with the access token", async () => {
-    const boards = [{ id: 7, name: "Launch", isDefault: true, taskCount: 3 }];
+    const boards = [
+      {
+        id: 7,
+        name: "Launch",
+        isDefault: true,
+        taskCount: 3,
+        visibleTaskCount: 2,
+      },
+    ];
     fetchMock.mockResolvedValueOnce(Response.json(boards));
     expect(await getMyBoards()).toEqual(boards);
     const [url, init] = fetchMock.mock.lastCall!;

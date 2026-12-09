@@ -88,7 +88,12 @@ export function NavMenuFallback({ texts }: { texts: NavTexts }) {
   return <Pages texts={texts} current={null} />;
 }
 
-export type NavBoard = { id: number; name: string; taskCount: number };
+export type NavBoard = {
+  id: number;
+  name: string;
+  /** The cards in the board's lanes (not the bin's), as on Home. */
+  visibleTaskCount: number;
+};
 
 function BoardList({
   boards,
@@ -112,7 +117,7 @@ function BoardList({
   }
   return (
     <SidebarMenu aria-label={label}>
-      {boards.map(({ id, name, taskCount }) => {
+      {boards.map(({ id, name, visibleTaskCount }) => {
         const href = `/boards/${id}`;
         const isCurrent = current === href;
         return (
@@ -135,7 +140,7 @@ function BoardList({
                   aria-hidden="true"
                   className="ml-auto text-xs font-medium text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden"
                 >
-                  {taskCount}
+                  {visibleTaskCount}
                 </span>
               </Link>
             </SidebarMenuButton>

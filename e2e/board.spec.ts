@@ -37,11 +37,12 @@ test.describe("Home", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Hello, Kari" }),
     ).toBeVisible();
-    await expect(page.getByText("2 boards and 4 tasks.")).toBeVisible();
+    // The cancelled card is not counted.
+    await expect(page.getByText("2 boards and 3 tasks.")).toBeVisible();
     const boards = page.getByRole("region", { name: "Your boards" });
     await expect(boards.getByRole("link")).toHaveText([
       /^Default\s*DefaultNo tasks$/,
-      /^Launch\s*4 tasks$/,
+      /^Launch\s*3 tasks$/,
     ]);
     await expect(
       pages(page).getByRole("link", { name: "Home" }),
@@ -59,6 +60,54 @@ test.describe("Home", () => {
     await expect(
       pages(page).getByRole("link", { name: "Launch" }),
     ).toHaveAttribute("aria-current", "page");
+  });
+
+  test("counts the cards on show, here, in the sidebar and on the board", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", [
+      ...launch,
+      { status: "DELETED", title: "Hire a mascot" },
+    ]);
+    await signIn(page, account);
+    const sidebarBoards = pages(page)
+      .getByRole("list", { name: "Boards" })
+      .getByRole("link");
+
+    // Five cards, one cancelled and one deleted: three on show.
+    await expect(page.getByText("2 boards and 3 tasks.")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Your boards" }).getByRole("link"),
+    ).toHaveText([/No tasks$/, /^Launch\s*3 tasks$/]);
+    await expect(sidebarBoards).toHaveText([/^Default\s*0$/, /^Launch\s*3$/]);
+
+    // The board's own count, from its lanes, says the same.
+    await sidebarBoards.filter({ hasText: "Launch" }).click();
+    await expect(page).toHaveURL(`/en/boards/${board.id}`);
+    await expect(
+      page.getByText("3 tasks", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+
+    const created = lanes(page).filter({
+      has: page.getByRole("heading", { level: 2, name: "Created" }),
+    });
+    await created.getByRole("button", { name: "Add task to Created" }).click();
+    await created
+      .getByRole("textbox", { name: "Title of a new task in Created" })
+      .fill("Book the photographer");
+    await created.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(
+      page.getByText("4 tasks", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(sidebarBoards).toHaveText([/^Default\s*0$/, /^Launch\s*4$/]);
+
+    await pages(page).getByRole("link", { name: "Home" }).click();
+    await expect(page.getByText("2 boards and 4 tasks.")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Your boards" }).getByRole("link"),
+    ).toHaveText([/No tasks$/, /^Launch\s*4 tasks$/]);
   });
 
   test("says so when there are no boards to show", async ({

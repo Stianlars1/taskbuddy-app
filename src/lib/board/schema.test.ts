@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { cardSchema } from "./schema";
+import { boardSummarySchema, cardSchema } from "./schema";
 
 // A card as GET /api/v2/boards/{id} answers it (API 710f8ad).
 const card = {
@@ -50,4 +50,31 @@ it.each([
   { assignee: { id: 3, name: "S L" } },
 ])("refuses a card with %j", (change) => {
   expect(cardSchema.safeParse({ ...card, ...change }).success).toBe(false);
+});
+
+// A board as GET /api/v2/boards lists it (API 31bed6c).
+const summary = {
+  id: 7,
+  name: "Lansering",
+  isDefault: false,
+  taskCount: 5,
+  visibleTaskCount: 3,
+};
+
+it("reads the count of the cards on show next to the count of all", () => {
+  const parsed = boardSummarySchema.parse(summary);
+  expect(parsed.taskCount).toBe(5);
+  expect(parsed.visibleTaskCount).toBe(3);
+});
+
+it.each([
+  { visibleTaskCount: undefined },
+  { visibleTaskCount: null },
+  { visibleTaskCount: -1 },
+  { visibleTaskCount: 1.5 },
+  { visibleTaskCount: "3" },
+])("refuses a board summary with %j", (change) => {
+  expect(boardSummarySchema.safeParse({ ...summary, ...change }).success).toBe(
+    false,
+  );
 });

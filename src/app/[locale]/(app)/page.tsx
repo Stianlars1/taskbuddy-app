@@ -58,7 +58,7 @@ async function Summary() {
     getTranslations("Home"),
     getMyBoards(),
   ]);
-  const tasks = boards.reduce((sum, board) => sum + board.taskCount, 0);
+  const tasks = boards.reduce((sum, board) => sum + board.visibleTaskCount, 0);
   return <p>{t("summary", { boards: boards.length, tasks })}</p>;
 }
 
@@ -99,7 +99,7 @@ async function Boards() {
               )}
             </span>
             <span className="text-[13px] text-muted-foreground">
-              {t("taskCount", { count: board.taskCount })}
+              {t("taskCount", { count: board.visibleTaskCount })}
             </span>
           </Link>
         </li>
