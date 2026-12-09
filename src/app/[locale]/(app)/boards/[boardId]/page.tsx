@@ -66,7 +66,11 @@ async function Board({ boardId }: { boardId: string }) {
       </div>
       {/* The lanes are rendered in the browser too: they get their texts. */}
       <NextIntlClientProvider messages={{ Board: messages.Board }}>
-        <BoardLanes lanes={laneViews(board, today, locale)} />
+        <BoardLanes
+          boardId={boardId}
+          version={board.version}
+          lanes={laneViews(board, today, locale)}
+        />
       </NextIntlClientProvider>
     </>
   );

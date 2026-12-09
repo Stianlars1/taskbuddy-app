@@ -61,7 +61,17 @@
       "HIGH": "High"
     },
     "comments": "{count, plural, one {# comment} other {# comments}}",
-    "attachments": "{count, plural, one {# attachment} other {# attachments}}"
+    "attachments": "{count, plural, one {# attachment} other {# attachments}}",
+    "drag": {
+      "roleDescription": "movable card",
+      "instructions": "To move a card, press space or enter. Use the arrow keys to move it within its lane or to another lane. Press space or enter again to drop it, or escape to cancel.",
+      "picked": "Picked up {title}. It is in {lane}, place {place} of {count}.",
+      "over": "{title} is now in {lane}, place {place} of {count}.",
+      "dropped": "{title} was dropped in {lane}, place {place} of {count}.",
+      "cancelled": "Moving {title} was cancelled. It is back in {lane}.",
+      "changed": "The board was changed somewhere else, so the card was not moved. The board now shows the latest version: try again.",
+      "failed": "The card could not be moved. It is back where it was. Try again in a moment."
+    }
   },
   "Shell": {
     "skipToContent": "Skip to content",
