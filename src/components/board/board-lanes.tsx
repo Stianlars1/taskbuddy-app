@@ -1,22 +1,132 @@
 "use client";
 
-import { Inbox } from "lucide-react";
-import { useTranslations } from "next-intl";
+import {
+  type Announcements,
+  closestCenter,
+  type CollisionDetection,
+  DndContext,
+  type DragEndEvent,
+  type DragOverEvent,
+  KeyboardSensor,
+  MeasuringStrategy,
+  MouseSensor,
+  TouchSensor,
+  type UniqueIdentifier,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { CircleAlert, Inbox, RefreshCw } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { cn } from "cn";
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useOptimistic,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
-import type { LaneView } from "@/lib/board/view";
+import {
+  cardKey,
+  type DragKey,
+  findCard,
+  isAt,
+  laneKey,
+  moveCard,
+  parseKey,
+  type Place,
+  targetOf,
+} from "@/lib/board/move";
+import type { CardView, LaneView } from "@/lib/board/view";
+import { moveCardAction } from "@/server/boards/actions";
 
 import { BoardCard } from "./board-card";
 import { StatusIcon } from "./status-icon";
 
-function Lane({ lane }: { lane: LaneView }) {
+function SortableCard({
+  card,
+  done,
+  disabled,
+}: {
+  card: CardView;
+  done: boolean;
+  disabled: boolean;
+}) {
+  const t = useTranslations("Board.drag");
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: cardKey(card.id),
+    disabled,
+    attributes: { roleDescription: t("roleDescription") },
+  });
+
+  return (
+    <li>
+      <div
+        ref={setNodeRef}
+        {...attributes}
+        {...listeners}
+        // While a move is on its way, the next one waits: it needs the board's
+        // version after this one.
+        aria-disabled={disabled}
+        // Named by the card's title (BoardCard's heading).
+        aria-labelledby={`card-${card.id}-title`}
+        data-card-id={card.id}
+        style={{
+          transform: CSS.Translate.toString(transform),
+          transition,
+        }}
+        className={cn(
+          "relative touch-manipulation rounded-[10px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          disabled ? "cursor-progress" : "cursor-grab",
+          isDragging &&
+            "z-10 cursor-grabbing opacity-90 shadow-lg [&>article]:ring-2 [&>article]:ring-ring/40",
+        )}
+      >
+        <BoardCard card={card} done={done} />
+      </div>
+    </li>
+  );
+}
+
+function Lane({ lane, disabled }: { lane: LaneView; disabled: boolean }) {
   const t = useTranslations("Board");
   const headingId = `lane-${lane.statusId}`;
   const count = lane.cards.length;
+  // The whole lane takes a drop: on its head, its empty box or below its last
+  // card, the card goes last.
+  const { setNodeRef, isOver } = useDroppable({ id: laneKey(lane.statusId) });
+  const keys = useMemo(
+    () => lane.cards.map(({ id }) => cardKey(id)),
+    [lane.cards],
+  );
 
   return (
     <section
+      ref={setNodeRef}
       aria-labelledby={headingId}
-      className="flex min-h-0 flex-col rounded-[14px] border border-lane-border bg-lane"
+      data-lane={lane.code}
+      className={cn(
+        "flex min-h-0 flex-col rounded-[14px] border border-lane-border bg-lane transition-colors",
+        isOver && "border-ring/50",
+      )}
     >
       <div className="flex h-12 flex-none items-center gap-2 pr-2 pl-3.5">
         <StatusIcon tone={lane.tone} />
@@ -31,41 +141,310 @@ function Lane({ lane }: { lane: LaneView }) {
         </span>
         <span className="sr-only">{t("cardCount", { count })}</span>
       </div>
-      {count > 0 ? (
-        <ol className="flex flex-col gap-2 px-2 pt-0.5 pb-2">
-          {lane.cards.map((card) => (
-            <li key={card.id}>
-              <BoardCard card={card} done={lane.code === "COMPLETED"} />
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <div className="mx-2 mt-0.5 mb-2 flex min-h-[180px] flex-1 flex-col items-center justify-center gap-2.5 rounded-[10px] border-[1.5px] border-dashed border-lane-border px-4 py-5 text-center">
-          <span className="flex size-9 items-center justify-center rounded-[10px] bg-muted text-muted-foreground">
-            <Inbox aria-hidden="true" className="size-4" />
-          </span>
-          <p className="max-w-[190px] text-[13px]/[18px] text-muted-foreground">
-            {t(`empty.${lane.code}`)}
-          </p>
-        </div>
-      )}
+      <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+        {count > 0 ? (
+          <ol className="flex flex-col gap-2 px-2 pt-0.5 pb-2">
+            {lane.cards.map((card) => (
+              <SortableCard
+                key={card.id}
+                card={card}
+                done={lane.code === "COMPLETED"}
+                disabled={disabled}
+              />
+            ))}
+          </ol>
+        ) : (
+          <div className="mx-2 mt-0.5 mb-2 flex min-h-[180px] flex-1 flex-col items-center justify-center gap-2.5 rounded-[10px] border-[1.5px] border-dashed border-lane-border px-4 py-5 text-center">
+            <span className="flex size-9 items-center justify-center rounded-[10px] bg-muted text-muted-foreground">
+              <Inbox aria-hidden="true" className="size-4" />
+            </span>
+            <p className="max-w-[190px] text-[13px]/[18px] text-muted-foreground">
+              {t(`empty.${lane.code}`)}
+            </p>
+          </div>
+        )}
+      </SortableContext>
     </section>
   );
 }
 
-/**
- * The table the lanes stand on. It scrolls sideways when they do not fit. It is
- * `relative` so that the screen-reader texts in it (absolute) are held inside
- * it: placed against the page, they made a phone's page scroll sideways.
- */
-export function BoardLanes({ lanes }: { lanes: LaneView[] }) {
+/** True when the dragged card's middle is below the middle of what it is over. */
+function isBelow(event: DragOverEvent | DragEndEvent): boolean {
+  const dragged = event.active.rect.current.translated;
+  const { over } = event;
+  if (!dragged || !over) return false;
   return (
-    <div className="relative mx-2 mb-4 flex-1 overflow-x-auto rounded-[18px] bg-table p-2 md:mx-4 md:p-4">
-      <div className="grid min-h-full auto-cols-[minmax(16rem,1fr)] grid-flow-col items-start gap-3 md:auto-cols-[minmax(200px,1fr)]">
-        {lanes.map((lane) => (
-          <Lane key={lane.statusId} lane={lane} />
-        ))}
+    dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2
+  );
+}
+
+type Notice = "changed" | "failed";
+
+/**
+ * The table the lanes stand on, where the cards are moved. It scrolls sideways
+ * when the lanes do not fit. It is `relative` so that the screen-reader texts
+ * in it (absolute) are held inside it: placed against the page, they made a
+ * phone's page scroll sideways.
+ *
+ * A drop shows the card in its new place at once and asks the server to move
+ * it. The server has the page read the board again, and that board is what the
+ * lanes show next: when the move failed, the card is back where it was.
+ */
+export function BoardLanes({
+  boardId,
+  version,
+  lanes,
+}: {
+  boardId: string;
+  version: number;
+  lanes: LaneView[];
+}) {
+  const t = useTranslations("Board");
+  const locale = useLocale();
+  const contextId = useId();
+  const [shownLanes, showLanes] = useOptimistic(lanes);
+  // The lanes while a card is held: a card moved over another lane is in that
+  // lane, so that the lane makes room for it.
+  const [heldLanes, holdLanes] = useState<LaneView[] | null>(null);
+  const [pending, startMove] = useTransition();
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const current = heldLanes ?? shownLanes;
+  // For the drag's own callbacks, which run outside of a render.
+  const currentRef = useRef(current);
+  useLayoutEffect(() => {
+    currentRef.current = current;
+  });
+
+  const sensors = useSensors(
+    // A click is not a drag: the pointer has to move first.
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // A finger that swipes scrolls the board; one that rests picks the card up.
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 6 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+
+  // The lanes are columns: the lane is the one the pointer is in from left to
+  // right (or the nearest, over a gap), however short the lane is. In it, the
+  // card nearest the held card counts, so that a card can go between two
+  // others. From the keyboard, where there is no pointer, the held card's
+  // middle stands in for it.
+  const collisionDetection: CollisionDetection = useCallback((args) => {
+    const { collisionRect, droppableContainers, droppableRects } = args;
+    const x =
+      args.pointerCoordinates?.x ??
+      collisionRect.left + collisionRect.width / 2;
+    let lane: (typeof droppableContainers)[number] | null = null;
+    let distance = Number.POSITIVE_INFINITY;
+    for (const container of droppableContainers) {
+      const rect = droppableRects.get(container.id);
+      if (!rect || parseKey(container.id)?.kind !== "lane") continue;
+      const away = Math.max(rect.left - x, 0, x - rect.right);
+      if (away < distance) [lane, distance] = [container, away];
+    }
+    if (!lane) return [];
+
+    const statusId = parseKey(lane.id)!.id;
+    const cards = new Set(
+      (
+        currentRef.current.find((one) => one.statusId === statusId)?.cards ?? []
+      ).map(({ id }) => cardKey(id)),
+    );
+    if (cards.size > 0) {
+      const nearest = closestCenter({
+        ...args,
+        droppableContainers: droppableContainers.filter(({ id }) =>
+          cards.has(String(id)),
+        ),
+      });
+      if (nearest.length > 0) return nearest.slice(0, 1);
+    }
+    return [{ id: lane.id, data: { droppableContainer: lane, value: 0 } }];
+  }, []);
+
+  /**
+   * The held card's place, as it is said: where a drop over `over` would put
+   * it. The callbacks run before the lanes have been drawn again, so the place
+   * is worked out from what the card is over, not read from the lanes.
+   */
+  function spokenPlace(
+    lanesNow: LaneView[],
+    activeId: UniqueIdentifier,
+    overId: UniqueIdentifier | null,
+  ) {
+    const active = parseKey(activeId);
+    if (!active || active.kind !== "card") return null;
+    const from = findCard(lanesNow, active.id);
+    if (!from) return null;
+    const card = lanesNow.find(({ statusId }) => statusId === from.statusId)!
+      .cards[from.index];
+    const over = overId === null ? null : parseKey(overId);
+    const overAt = over?.kind === "card" ? findCard(lanesNow, over.id) : null;
+    // As placeFor: in its own lane the card takes the place of the one it is
+    // over. From the keyboard, in another lane it goes above it.
+    const below =
+      overAt !== null &&
+      overAt.statusId === from.statusId &&
+      overAt.index > from.index;
+    const to = (over && targetOf(lanesNow, active.id, over, below)) ?? from;
+    const lane = lanesNow.find(({ statusId }) => statusId === to.statusId)!;
+    return {
+      title: card.title,
+      lane: t(`status.${lane.code}`),
+      place: to.index + 1,
+      count: lane.cards.filter(({ id }) => id !== active.id).length + 1,
+    };
+  }
+
+  // Whether the held card has been over anything but its own place.
+  const heldOverOther = useRef(false);
+
+  // Said by a screen reader while a card is moved, in the page's language.
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => {
+      heldOverOther.current = false;
+      const at = spokenPlace(currentRef.current, active.id, null);
+      return at ? t("drag.picked", at) : undefined;
+    },
+    onDragOver: ({ active, over }) => {
+      // A card that is picked up is over itself: "picked up" says it all.
+      if (over?.id === active.id && !heldOverOther.current) return undefined;
+      heldOverOther.current = true;
+      const at = over
+        ? spokenPlace(currentRef.current, active.id, over.id)
+        : null;
+      return at ? t("drag.over", at) : undefined;
+    },
+    onDragEnd: ({ active, over }) => {
+      const at = over
+        ? spokenPlace(currentRef.current, active.id, over.id)
+        : null;
+      return at ? t("drag.dropped", at) : undefined;
+    },
+    onDragCancel: ({ active }) => {
+      // Back where it was before it was picked up.
+      const at = spokenPlace(lanes, active.id, null);
+      return at ? t("drag.cancelled", at) : undefined;
+    },
+  };
+
+  /** The place a drop over `over` gives the held card, in `lanesNow`. */
+  function placeFor(
+    lanesNow: LaneView[],
+    cardId: number,
+    over: DragKey,
+    event: DragOverEvent | DragEndEvent,
+  ): Place | null {
+    const from = findCard(lanesNow, cardId);
+    const overAt = over.kind === "card" ? findCard(lanesNow, over.id) : null;
+    // In its own lane the card takes the place of the one it is over, as the
+    // lane's sorting shows it: below that card when it came from above.
+    const below =
+      from && overAt && overAt.statusId === from.statusId
+        ? overAt.index > from.index
+        : isBelow(event);
+    return targetOf(lanesNow, cardId, over, below);
+  }
+
+  function onDragStart() {
+    setNotice(null);
+    holdLanes(shownLanes);
+  }
+
+  // Into another lane while held. Within a lane, the lane's sorting moves the
+  // cards aside and nothing changes until the drop.
+  function onDragOver(event: DragOverEvent) {
+    const active = parseKey(event.active.id);
+    const over = event.over ? parseKey(event.over.id) : null;
+    if (!active || !over || active.kind !== "card") return;
+    // From the lanes as they are by now: two of these can come before a render.
+    holdLanes((held) => {
+      const lanesNow = held ?? shownLanes;
+      const from = findCard(lanesNow, active.id);
+      const overLane =
+        over.kind === "lane" ? over.id : findCard(lanesNow, over.id)?.statusId;
+      if (!from || overLane === undefined || overLane === from.statusId) {
+        return held;
+      }
+      const to = placeFor(lanesNow, active.id, over, event);
+      return to ? moveCard(lanesNow, active.id, to) : held;
+    });
+  }
+
+  function onDragCancel() {
+    holdLanes(null);
+  }
+
+  function onDragEnd(event: DragEndEvent) {
+    const active = parseKey(event.active.id);
+    const over = event.over ? parseKey(event.over.id) : null;
+    const lanesNow = heldLanes ?? shownLanes;
+    if (!active || !over || active.kind !== "card") return holdLanes(null);
+    const to = placeFor(lanesNow, active.id, over, event);
+    if (!to || isAt(shownLanes, active.id, to)) return holdLanes(null);
+
+    const moved = moveCard(lanesNow, active.id, to);
+    // Shown at once and until the board comes back from the server.
+    holdLanes(moved);
+    startMove(async () => {
+      showLanes(moved);
+      holdLanes(null);
+      const result = await moveCardAction(
+        { boardId, cardId: active.id, ...to, version },
+        locale,
+      );
+      if (result.status !== "moved") setNotice(result.status);
+    });
+  }
+
+  return (
+    <div className="relative mx-2 mb-4 flex flex-1 flex-col gap-3 overflow-x-auto rounded-[18px] bg-table p-2 md:mx-4 md:p-4">
+      {notice === "failed" && (
+        <div
+          role="alert"
+          className="sticky left-0 flex items-start gap-2 rounded-[10px] border border-destructive/45 bg-card px-3.5 py-2.5 text-[13px] text-destructive"
+        >
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 flex-none" />
+          <p>{t("drag.failed")}</p>
+        </div>
+      )}
+      <div role="status" className="sticky left-0 empty:hidden">
+        {notice === "changed" && (
+          <p className="flex items-start gap-2 rounded-[10px] border border-lane-border bg-card px-3.5 py-2.5 text-[13px] text-foreground">
+            <RefreshCw
+              aria-hidden="true"
+              className="mt-0.5 size-4 flex-none text-muted-foreground"
+            />
+            {t("drag.changed")}
+          </p>
+        )}
       </div>
+      <DndContext
+        id={contextId}
+        sensors={sensors}
+        collisionDetection={collisionDetection}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        accessibility={{
+          announcements,
+          screenReaderInstructions: { draggable: t("drag.instructions") },
+        }}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={onDragCancel}
+      >
+        <div
+          aria-busy={pending}
+          className="grid min-h-full flex-1 auto-cols-[minmax(16rem,1fr)] grid-flow-col items-start gap-3 md:auto-cols-[minmax(200px,1fr)]"
+        >
+          {current.map((lane) => (
+            <Lane key={lane.statusId} lane={lane} disabled={pending} />
+          ))}
+        </div>
+      </DndContext>
     </div>
   );
 }
