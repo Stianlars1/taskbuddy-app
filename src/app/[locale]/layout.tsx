@@ -31,8 +31,8 @@ export async function generateMetadata(): Promise<Metadata> {
 // stored in the browser and is not known when the document is rendered.
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f4f6" },
-    { media: "(prefers-color-scheme: dark)", color: "#020817" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f3f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#070708" },
   ],
 };
 
