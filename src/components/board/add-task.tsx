@@ -59,10 +59,10 @@ export function AddTask({
   // What a screen reader is told without moving the focus: that a task was
   // added, or that it was not and why. An error (`alert`) is said by itself.
   const [said, say] = useState("");
-  // A title whose task may have been made after all (`unknown`): it is not
-  // sent again until it is changed, or the page is read again, so that one
-  // more Enter cannot make the task twice.
-  const [unsure, setUnsure] = useState<string | null>(null);
+  // The titles whose task may have been made after all (`unknown`): none is
+  // sent again while the field is open, so that one more Enter cannot make a
+  // task twice. Closing the field (or reading the page again) forgets them.
+  const [unsure, setUnsure] = useState<ReadonlySet<string>>(() => new Set());
   const [pending, startCreate] = useTransition();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
@@ -83,7 +83,7 @@ export function AddTask({
     setOpen(false);
     setTitle("");
     setMessage(null);
-    setUnsure(null);
+    setUnsure(new Set());
     say("");
   }
 
@@ -92,8 +92,9 @@ export function AddTask({
     const text = title.trim();
     if (pending) return;
     if (!text) return inputRef.current?.focus();
-    if (text === unsure) {
+    if (unsure.has(text)) {
       setMessage("unknown");
+      say(t("unknown"));
       return inputRef.current?.focus();
     }
     setMessage(null);
@@ -113,7 +114,8 @@ export function AddTask({
         console.error("Creating a task failed.", error);
         status = "unknown";
       }
-      setUnsure(status === "unknown" ? text : null);
+      if (status === "unknown")
+        setUnsure((titles) => new Set(titles).add(text));
       if (status === "created") {
         setTitle("");
         say(t("created", { title: text, lane: laneName }));
@@ -166,7 +168,7 @@ export function AddTask({
               setTitle(next);
               // A message about a title that is no longer there goes. The
               // one about an unsure title stays while it is that title.
-              if (message && next.trim() !== unsure) {
+              if (message && !unsure.has(next.trim())) {
                 setMessage(null);
                 say("");
               }
