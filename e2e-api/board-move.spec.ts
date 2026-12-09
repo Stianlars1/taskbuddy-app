@@ -52,11 +52,20 @@ test("a card dragged with the mouse is in the same place after a reload", async 
   const headers = {
     authorization: `Bearer ${session.accessToken ?? session.data?.accessToken}`,
   };
-  const [{ id: boardId }] = await call<{ id: number }[]>(
-    request,
-    `${apiURL}/api/v2/boards`,
-    { headers },
-  );
+  // The API makes the Default board after it has answered the sign-up, in a
+  // task of its own (AuthenticationService): wait for it to be there.
+  let boards: { id: number }[] = [];
+  await expect
+    .poll(async () => {
+      boards = await call<{ id: number }[]>(
+        request,
+        `${apiURL}/api/v2/boards`,
+        { headers },
+      );
+      return boards.length;
+    })
+    .toBe(1);
+  const [{ id: boardId }] = boards;
   const statusOf = async (code: string) => {
     const board = await call<Board>(
       request,
