@@ -62,6 +62,23 @@
     },
     "comments": "{count, plural, one {# comment} other {# comments}}",
     "attachments": "{count, plural, one {# attachment} other {# attachments}}",
+    "checklist": "Checklist: {done} of {total} done",
+    "assignee": "Assigned to {name}",
+    "assigneeUnnamed": "Has an assignee",
+    "create": {
+      "open": "Add task",
+      "openIn": "Add task to {lane}",
+      "label": "Title of a new task in {lane}",
+      "placeholder": "What needs doing?",
+      "submit": "Add",
+      "submitting": "Adding …",
+      "cancel": "Cancel",
+      "hint": "Enter adds, Escape closes.",
+      "created": "{title} was added at the bottom of {lane}.",
+      "changed": "The board was busy with another change, so the task was not added. Try again.",
+      "failed": "The task could not be added. Try again in a moment.",
+      "invalid": "The title cannot contain tabs, line breaks or other control characters."
+    },
     "drag": {
       "roleDescription": "movable card",
       "instructions": "To move a card, press space or enter. Use the arrow keys to move it within its lane or to another lane. Press space or enter again to drop it, or escape to cancel.",

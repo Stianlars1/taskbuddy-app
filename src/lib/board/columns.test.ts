@@ -11,6 +11,8 @@ const card = (id: number, dueDate: string | null = null): Card => ({
   tags: [],
   commentCount: 0,
   attachmentCount: 0,
+  checklist: { done: 0, total: 0 },
+  assignee: null,
 });
 
 const column = (statusId: number, code: string, cards: Card[]): Column => ({

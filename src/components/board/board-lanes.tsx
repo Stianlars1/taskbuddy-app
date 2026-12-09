@@ -53,6 +53,7 @@ import {
 import type { CardView, LaneView } from "@/lib/board/view";
 import { moveCardAction, type MoveResult } from "@/server/boards/actions";
 
+import { AddTask } from "./add-task";
 import { BoardCard } from "./board-card";
 import { StatusIcon } from "./status-icon";
 
@@ -108,7 +109,15 @@ function SortableCard({
   );
 }
 
-function Lane({ lane, disabled }: { lane: LaneView; disabled: boolean }) {
+function Lane({
+  boardId,
+  lane,
+  disabled,
+}: {
+  boardId: string;
+  lane: LaneView;
+  disabled: boolean;
+}) {
   const t = useTranslations("Board");
   const headingId = `lane-${lane.statusId}`;
   const count = lane.cards.length;
@@ -166,6 +175,11 @@ function Lane({ lane, disabled }: { lane: LaneView; disabled: boolean }) {
           </div>
         )}
       </SortableContext>
+      <AddTask
+        boardId={boardId}
+        statusId={lane.statusId}
+        laneName={t(`status.${lane.code}`)}
+      />
     </section>
   );
 }
@@ -459,7 +473,12 @@ export function BoardLanes({
           className="grid min-h-full flex-1 auto-cols-[minmax(16rem,1fr)] grid-flow-col items-start gap-3 md:auto-cols-[minmax(200px,1fr)]"
         >
           {current.map((lane) => (
-            <Lane key={lane.statusId} lane={lane} disabled={pending} />
+            <Lane
+              key={lane.statusId}
+              boardId={boardId}
+              lane={lane}
+              disabled={pending}
+            />
           ))}
         </div>
       </DndContext>

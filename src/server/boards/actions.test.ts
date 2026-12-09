@@ -1,28 +1,31 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/errors";
 
 const refresh = vi.fn();
 const moveBoardCard = vi.fn();
+const createTask = vi.fn();
 
 vi.mock("next/cache", () => ({ refresh }));
 vi.mock("../api/boards", async (original) => ({
   ...(await original<typeof import("../api/boards")>()),
   moveBoardCard,
 }));
+vi.mock("../api/tasks", () => ({ createTask }));
 // The session is not what is tested here: the call gets a token.
 vi.mock("../session/with-access-token", () => ({
   withAccessToken: (call: (token: string) => Promise<unknown>) => call("token"),
 }));
 
-const { moveCardAction } = await import("./actions");
+const { createTaskAction, moveCardAction } = await import("./actions");
 
 const move = { boardId: "7", cardId: 12, statusId: 2, index: 0, version: 3 };
 
 beforeEach(() => {
   refresh.mockReset();
   moveBoardCard.mockReset();
+  createTask.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -92,4 +95,97 @@ it("lets an error that is not the API's through, as a redirect is", async () => 
   const redirect = new Error("NEXT_REDIRECT");
   moveBoardCard.mockRejectedValue(redirect);
   await expect(moveCardAction(move, "en")).rejects.toBe(redirect);
+});
+
+describe("createTaskAction", () => {
+  const task = { boardId: "7", statusId: 2, title: "  Lag tilbud " };
+
+  it("makes the task last in its lane, and has the page read the board again", async () => {
+    createTask.mockResolvedValue({ task: { id: 40 } });
+    await expect(createTaskAction(task, "nb")).resolves.toEqual({
+      status: "created",
+    });
+    // Trimmed, the board's id as a number, and no `index`: last.
+    expect(createTask).toHaveBeenCalledWith("token", {
+      boardId: 7,
+      statusId: 2,
+      title: "Lag tilbud",
+    });
+    expect(createTask.mock.calls[0][1]).not.toHaveProperty("index");
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("says the board changed, and reads it again, on BOARD_CHANGED", async () => {
+    createTask.mockRejectedValue(new ApiError("conflict", { status: 409 }));
+    await expect(createTaskAction(task, "en")).resolves.toEqual({
+      status: "changed",
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it.each(["validation", "not_found"] as const)(
+    "fails, and reads the board again, on %s",
+    async (kind) => {
+      createTask.mockRejectedValue(new ApiError(kind));
+      await expect(createTaskAction(task, "en")).resolves.toEqual({
+        status: "failed",
+      });
+      expect(refresh).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(["network", "server", "invalid_response", "refused"] as const)(
+    "fails without reading the board again on %s",
+    async (kind) => {
+      createTask.mockRejectedValue(new ApiError(kind));
+      await expect(createTaskAction(task, "en")).resolves.toEqual({
+        status: "failed",
+      });
+      expect(refresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    "",
+    "   ",
+    "x".repeat(256),
+    "Linje\nto",
+    "Med\ttab",
+    "Slett\u007f",
+    "Linje\u2028skille",
+  ])("calls the title %j invalid without asking the API", async (title) => {
+    await expect(createTaskAction({ ...task, title }, "en")).resolves.toEqual({
+      status: "invalid",
+    });
+    expect(createTask).not.toHaveBeenCalled();
+  });
+
+  it("takes a title of 255 characters", async () => {
+    createTask.mockResolvedValue({ task: { id: 41 } });
+    const title = "x".repeat(255);
+    await expect(createTaskAction({ ...task, title }, "en")).resolves.toEqual({
+      status: "created",
+    });
+  });
+
+  it.each([
+    { ...task, boardId: "7/../8" },
+    { ...task, boardId: "0" },
+    { ...task, boardId: "999999999999999999" },
+    { ...task, statusId: 0 },
+    { ...task, statusId: 1.5 },
+    null,
+  ])("refuses %j without asking the API", async (input) => {
+    await expect(
+      createTaskAction(input as unknown as typeof task, "en"),
+    ).resolves.toEqual({ status: "failed" });
+    expect(createTask).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("lets an error that is not the API's through, as a redirect is", async () => {
+    const redirect = new Error("NEXT_REDIRECT");
+    createTask.mockRejectedValue(redirect);
+    await expect(createTaskAction(task, "en")).rejects.toBe(redirect);
+  });
 });

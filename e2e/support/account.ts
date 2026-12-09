@@ -79,6 +79,9 @@ export type StubCardInput = {
   tags?: string[];
   commentCount?: number;
   attachmentCount?: number;
+  checklist?: { done: number; total: number };
+  /** Assigned to the board's owner. */
+  assigned?: boolean;
 };
 
 /**

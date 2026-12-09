@@ -27,6 +27,20 @@ export const cardSchema = z.object({
   tags: z.array(z.object({ id, name: z.string() })),
   commentCount: z.number().int().nonnegative(),
   attachmentCount: z.number().int().nonnegative(),
+  /** Always there: 0 of 0 is a card without a checklist. */
+  checklist: z.object({
+    done: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+  }),
+  /** Today only the board's owner can be assigned. */
+  assignee: z
+    .object({
+      id,
+      /** One or two letters, or "" when the user has no name. */
+      initials: z.string(),
+      name: z.string(),
+    })
+    .nullable(),
 });
 
 export const columnSchema = z.object({

@@ -46,6 +46,8 @@ const board = {
           tags: [{ id: 1, name: "Marketing" }],
           commentCount: 2,
           attachmentCount: 0,
+          checklist: { done: 0, total: 0 },
+          assignee: null,
         },
       ],
     },

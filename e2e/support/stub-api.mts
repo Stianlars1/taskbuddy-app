@@ -40,6 +40,9 @@ type StubCard = {
   tags: { id: number; name: string }[];
   commentCount: number;
   attachmentCount: number;
+  checklist: { done: number; total: number };
+  /** The id of the account the card is assigned to. */
+  assigneeId: number | null;
 };
 
 type StubBoard = {
@@ -131,7 +134,23 @@ const summaryOf = (board: StubBoard) => ({
   ),
 });
 
-const boardOf = (board: StubBoard) => ({
+/** Like the API: the first letter of each name, upper case. */
+const assigneeOf = (account: Account) => ({
+  id: account.id,
+  initials: (
+    (Array.from(account.firstName.trim())[0] ?? "") +
+    (Array.from(account.lastName.trim())[0] ?? "")
+  ).toUpperCase(),
+  name: `${account.firstName} ${account.lastName}`.trim(),
+});
+
+const cardOf = (owner: Account, { assigneeId, ...card }: StubCard) => ({
+  ...card,
+  // Today only the board's owner can be assigned.
+  assignee: assigneeId === owner.id ? assigneeOf(owner) : null,
+});
+
+const boardOf = (owner: Account, board: StubBoard) => ({
   id: board.id,
   name: board.name,
   isDefault: board.isDefault,
@@ -142,7 +161,7 @@ const boardOf = (board: StubBoard) => ({
       statusId,
       code: statuses.get(statusId),
       name: statuses.get(statusId),
-      cards,
+      cards: cards.map((card) => cardOf(owner, card)),
     })),
 });
 
@@ -233,7 +252,7 @@ async function answer(
       return json(response, 200, account.boards.map(summaryOf));
     const board = account.boards.find(({ id }) => id === Number(boardPath[1]));
     return board
-      ? json(response, 200, boardOf(board))
+      ? json(response, 200, boardOf(account, board))
       : fail(response, 404, "NOT_FOUND");
   }
 
@@ -257,7 +276,7 @@ async function answer(
     if (!board || !from) return fail(response, 404, "NOT_FOUND");
     const { statusId, index, version } = await readBody(request);
     if (version !== board.version) {
-      return fail(response, 409, "BOARD_CHANGED", boardOf(board));
+      return fail(response, 409, "BOARD_CHANGED", boardOf(account, board));
     }
     const to = board.columns.get(Number(statusId));
     const others = (to ?? []).filter(({ id }) => id !== cardId);
@@ -277,19 +296,103 @@ async function answer(
     others.splice(index, 0, card);
     board.columns.set(Number(statusId), others);
     board.version += 1;
-    return json(response, 200, boardOf(board));
+    return json(response, 200, boardOf(account, board));
   }
 
   // Not in the API. Moves the board's version on, as a move made elsewhere
   // would: { email, boardId }.
   if (route === "POST /stub/board/bump") {
     const body = await readBody(request);
-    const board = accounts
-      .get(String(body.email))
-      ?.boards.find(({ id }) => id === body.boardId);
-    if (!board) return refuse(response);
+    const account = accounts.get(String(body.email));
+    const board = account?.boards.find(({ id }) => id === body.boardId);
+    if (!account || !board) return refuse(response);
     board.version += 1;
-    return json(response, 200, boardOf(board));
+    return json(response, 200, boardOf(account, board));
+  }
+
+  // Like the API (contract DRAFT 4, "PR 2: create a task"): first the body's
+  // shape, then the board (404 when not the caller's), then the status, the
+  // assignee and the index. No version is needed; the board's goes up by one.
+  if (route === "POST /api/v2/tasks") {
+    const account = caller(request);
+    if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
+    if (account.away) return void response.destroy();
+    const body = await readBody(request);
+    const fields = ["boardId", "statusId", "title", "index", "dueDate"];
+    const isId = (value: unknown) =>
+      typeof value === "number" && Number.isInteger(value) && value > 0;
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const shaped =
+      Object.keys(body).every((key) =>
+        [...fields, "assigneeId"].includes(key),
+      ) &&
+      isId(body.boardId) &&
+      isId(body.statusId) &&
+      title.length >= 1 &&
+      title.length <= 255 &&
+      !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(title) &&
+      (!("index" in body) ||
+        (typeof body.index === "number" &&
+          Number.isInteger(body.index) &&
+          body.index >= 0)) &&
+      (body.dueDate === undefined ||
+        body.dueDate === null ||
+        (typeof body.dueDate === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(body.dueDate))) &&
+      (body.assigneeId === undefined ||
+        body.assigneeId === null ||
+        isId(body.assigneeId));
+    if (!shaped) return fail(response, 400, "VALIDATION_FAILED");
+    const board = account.boards.find(({ id }) => id === body.boardId);
+    if (!board) return fail(response, 404, "NOT_FOUND");
+    const column = board.columns.get(Number(body.statusId));
+    if (!column) return fail(response, 400, "VALIDATION_FAILED");
+    const assigneeId = (body.assigneeId as number | null | undefined) ?? null;
+    if (assigneeId !== null && assigneeId !== account.id) {
+      return fail(response, 400, "ASSIGNEE_NOT_ALLOWED");
+    }
+    const index = "index" in body ? Number(body.index) : column.length;
+    if (index > column.length) return fail(response, 400, "VALIDATION_FAILED");
+    const card: StubCard = {
+      id: nextId(),
+      title,
+      priority: "MEDIUM",
+      dueDate: (body.dueDate as string | null | undefined) ?? null,
+      tags: [],
+      commentCount: 0,
+      attachmentCount: 0,
+      checklist: { done: 0, total: 0 },
+      assigneeId,
+    };
+    column.splice(index, 0, card);
+    board.version += 1;
+    // The app reads neither: a fixed time will do.
+    const now = "2026-12-09T10:15:30.123Z";
+    const { tags, commentCount, checklist, assignee, ...rest } = cardOf(
+      account,
+      card,
+    );
+    response.setHeader("location", `/api/v2/tasks/${card.id}`);
+    return json(response, 201, {
+      task: {
+        id: rest.id,
+        title: rest.title,
+        description: null,
+        content: null,
+        statusId: Number(body.statusId),
+        priority: rest.priority,
+        dueDate: rest.dueDate,
+        tags,
+        boardIds: [board.id],
+        commentCount,
+        attachments: [],
+        assignee,
+        checklist: { ...checklist, items: [] },
+        createdAt: now,
+        updatedAt: now,
+      },
+      board: boardOf(account, board),
+    });
   }
 
   if (request.method !== "POST") return refuse(response);
@@ -316,15 +419,17 @@ async function answer(
 
   // Not in the API, which has no way to make a board yet. Adds one, with cards
   // in the statuses named by their code: { email, name, cards: [{ status,
-  // title, priority?, dueDate?, tags?, commentCount?, attachmentCount? }] }.
+  // title, priority?, dueDate?, tags?, commentCount?, attachmentCount?,
+  // checklist?: { done, total }, assigned?: true (to the board's owner) }] }.
   if (route === "POST /stub/board") {
     const account = accounts.get(String(body.email));
     if (!account || typeof body.name !== "string") return refuse(response);
     const board = newBoard(body.name, false);
     const codes = new Map([...statuses].map(([id, code]) => [code, id]));
-    type Input = Omit<Partial<StubCard>, "tags"> & {
+    type Input = Omit<Partial<StubCard>, "tags" | "assigneeId"> & {
       status: string;
       tags?: string[];
+      assigned?: boolean;
     };
     const cards = (Array.isArray(body.cards) ? body.cards : []) as Input[];
     for (const card of cards) {
@@ -338,10 +443,12 @@ async function answer(
         tags: (card.tags ?? []).map((name) => ({ id: nextId(), name })),
         commentCount: card.commentCount ?? 0,
         attachmentCount: card.attachmentCount ?? 0,
+        checklist: card.checklist ?? { done: 0, total: 0 },
+        assigneeId: card.assigned ? account.id : null,
       });
     }
     account.boards.push(board);
-    return json(response, 200, boardOf(board));
+    return json(response, 200, boardOf(account, board));
   }
 
   const { email, password } = body;
