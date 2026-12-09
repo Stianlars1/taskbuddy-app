@@ -126,6 +126,17 @@ function newBoard(name: string, isDefault: boolean): StubBoard {
   };
 }
 
+/** Like the API: the cards that are not cancelled or deleted. */
+const hiddenStatuses = new Set(
+  [...statuses]
+    .filter(([, code]) => code === "CANCELLED" || code === "DELETED")
+    .map(([id]) => id),
+);
+const visibleTaskCountOf = (board: StubBoard) =>
+  [...board.columns.entries()]
+    .filter(([statusId]) => !hiddenStatuses.has(statusId))
+    .reduce((n, [, cards]) => n + cards.length, 0);
+
 const summaryOf = (board: StubBoard) => ({
   id: board.id,
   name: board.name,
@@ -134,6 +145,7 @@ const summaryOf = (board: StubBoard) => ({
     (n, cards) => n + cards.length,
     0,
   ),
+  visibleTaskCount: visibleTaskCountOf(board),
 });
 
 /**
@@ -168,6 +180,7 @@ const boardOf = (owner: Account, board: StubBoard) => ({
   name: board.name,
   isDefault: board.isDefault,
   version: board.version,
+  visibleTaskCount: visibleTaskCountOf(board),
   columns: [...board.columns.entries()]
     .sort(([a], [b]) => a - b)
     .map(([statusId, cards]) => ({

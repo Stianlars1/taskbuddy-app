@@ -125,10 +125,10 @@ export async function SidebarBoards({
 }) {
   let boards: NavBoard[];
   try {
-    boards = (await getMyBoards()).map(({ id, name, taskCount }) => ({
+    boards = (await getMyBoards()).map(({ id, name, visibleTaskCount }) => ({
       id,
       name,
-      taskCount,
+      visibleTaskCount,
     }));
   } catch (error) {
     unstable_rethrow(error);
