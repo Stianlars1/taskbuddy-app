@@ -34,6 +34,12 @@ type Account = {
   heldCreates: number;
   /** While true, reading one task (GET /api/v2/tasks/{id}) fails with 500. */
   taskReadFails: boolean;
+  /** How many of the next task patches are refused with 409 TASK_BUSY. */
+  busyPatches: number;
+  /** How many of the next moves are refused with 409 BOARD_CHANGED. */
+  heldMoves: number;
+  /** The bodies of the task patches, as sent, oldest first. */
+  patches: unknown[];
 };
 
 type StubCard = {
@@ -293,14 +299,58 @@ async function misbehave(
   }
 }
 
+async function readText(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function readBody(
   request: IncomingMessage,
 ): Promise<Record<string, unknown>> {
-  let text = "";
-  for await (const chunk of request) text += String(chunk);
-  const body: unknown = JSON.parse(text);
+  const body: unknown = JSON.parse(await readText(request));
   return typeof body === "object" && body !== null ? { ...body } : {};
 }
+
+/** Like the API (V2Text.line): a trimmed line of 1 to `max` code points. */
+function textLine(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  // Before it is trimmed, as the API checks: " x\t" is refused.
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value)) return null;
+  if (/[\ud800-\udfff]/u.test(value)) return null;
+  const text = value.trim();
+  const length = Array.from(text).length;
+  return length >= 1 && length <= max ? text : null;
+}
+
+/** Like the API (TaskPatch.date): a real day, from 1970-01-02. */
+function isDueDay(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return (
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= days[month - 1] &&
+    value >= "1970-01-02"
+  );
+}
+
+/** The largest task patch the API reads (V2JsonBody.TASK_PATCH_MAX_BYTES). */
+const taskPatchMaxBytes = 256 * 1024;
+const patchFields = [
+  "title",
+  "dueDate",
+  "assigneeId",
+  "priority",
+  "content",
+  "description",
+  "tags",
+];
 
 async function answer(
   request: IncomingMessage,
@@ -353,6 +403,10 @@ async function answer(
       : undefined;
     if (!board || !from) return fail(response, 404, "NOT_FOUND");
     const { statusId, index, version } = await readBody(request);
+    if (account.heldMoves > 0) {
+      account.heldMoves -= 1;
+      return fail(response, 409, "BOARD_CHANGED", boardOf(account, board));
+    }
     if (version !== board.version) {
       return fail(response, 409, "BOARD_CHANGED", boardOf(account, board));
     }
@@ -394,6 +448,100 @@ async function answer(
       }
     }
     return fail(response, 404, "NOT_FOUND");
+  }
+
+  // Like the API (TaskPatch): only the fields that are there change; `null`
+  // removes the due date, the priority or the assignee. A body that is not
+  // exactly a patch is a 400 and changes nothing; over 256 KB a 413.
+  if (request.method === "PATCH" && taskPath) {
+    const account = caller(request);
+    if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
+    if (account.away) return void response.destroy();
+    const text = await readText(request);
+    if (Buffer.byteLength(text) > taskPatchMaxBytes) {
+      return fail(response, 413, "PAYLOAD_TOO_LARGE", {
+        maxBytes: taskPatchMaxBytes,
+      });
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return fail(response, 400, "VALIDATION_FAILED");
+    }
+    account.patches.push(body);
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return fail(response, 400, "VALIDATION_FAILED");
+    }
+    const patch = body as Record<string, unknown>;
+    const has = (field: string) => Object.hasOwn(patch, field);
+    const title = has("title") ? textLine(patch.title, 255) : undefined;
+    const tags = has("tags")
+      ? Array.isArray(patch.tags) && patch.tags.length <= 30
+        ? patch.tags.map((name) => textLine(name, 255))
+        : null
+      : undefined;
+    const valid =
+      Object.keys(patch).every((field) => patchFields.includes(field)) &&
+      title !== null &&
+      (!has("dueDate") || patch.dueDate === null || isDueDay(patch.dueDate)) &&
+      (!has("priority") ||
+        patch.priority === null ||
+        ["LOW", "MEDIUM", "HIGH"].includes(patch.priority as string)) &&
+      (!has("assigneeId") ||
+        patch.assigneeId === null ||
+        (typeof patch.assigneeId === "number" &&
+          Number.isInteger(patch.assigneeId) &&
+          patch.assigneeId > 0)) &&
+      (!has("content") ||
+        patch.content === null ||
+        (typeof patch.content === "string" &&
+          Array.from(patch.content).length <= 100_000 &&
+          !/<(img|image)[\t\n\f\r />]/i.test(patch.content))) &&
+      // Only to remove, and only with a new text.
+      (!has("description") || (patch.description === null && has("content"))) &&
+      (tags === undefined || (tags !== null && !tags.includes(null)));
+    if (!valid) return fail(response, 400, "VALIDATION_FAILED");
+    const taskId = /^[1-9]\d*$/.test(taskPath[1]) ? Number(taskPath[1]) : 0;
+    let found: { card: StubCard; statusId: number } | undefined;
+    for (const board of account.boards) {
+      for (const [statusId, cards] of board.columns) {
+        const card = cards.find(({ id }) => id === taskId);
+        if (card) found = { card, statusId };
+      }
+    }
+    if (!found) return fail(response, 404, "NOT_FOUND");
+    if (
+      has("assigneeId") &&
+      patch.assigneeId !== null &&
+      patch.assigneeId !== account.id
+    ) {
+      return fail(response, 400, "ASSIGNEE_NOT_ALLOWED");
+    }
+    if (account.busyPatches > 0) {
+      account.busyPatches -= 1;
+      return fail(response, 409, "TASK_BUSY");
+    }
+    const { card } = found;
+    if (title !== undefined) card.title = title;
+    if (has("dueDate")) card.dueDate = patch.dueDate as string | null;
+    if (has("priority")) card.priority = patch.priority as StubCard["priority"];
+    if (has("assigneeId")) card.assigneeId = patch.assigneeId as number | null;
+    if (has("content")) {
+      const content = patch.content as string | null;
+      card.content = content?.trim() ? content : null;
+    }
+    if (has("description")) card.description = null;
+    if (tags) {
+      const seen = new Set<string>();
+      card.tags = (tags as string[])
+        .filter((name) => {
+          const key = name.toLowerCase();
+          return !seen.has(key) && seen.add(key);
+        })
+        .map((name) => ({ id: nextId(), name }));
+    }
+    return json(response, 200, taskOf(account, card, found.statusId));
   }
 
   // Not in the API. Moves the board's version on, as a move made elsewhere
@@ -531,7 +679,16 @@ async function answer(
     if (typeof body.taskReadFails === "boolean") {
       account.taskReadFails = body.taskReadFails;
     }
-    return json(response, 200, { refreshes: account.refreshes });
+    // As the API does when another write holds the task (TASK_BUSY), or the
+    // board (BOARD_CHANGED on a move), for too long.
+    if (typeof body.busyPatches === "number") {
+      account.busyPatches = body.busyPatches;
+    }
+    if (typeof body.heldMoves === "number") account.heldMoves = body.heldMoves;
+    return json(response, 200, {
+      refreshes: account.refreshes,
+      patches: account.patches,
+    });
   }
 
   // Not in the API, which has no way to make a board yet. Adds one, with cards
@@ -626,6 +783,9 @@ async function answer(
       late: 0,
       heldCreates: 0,
       taskReadFails: false,
+      busyPatches: 0,
+      heldMoves: 0,
+      patches: [],
       // The API makes one on sign-up. Not for an address that starts with
       // "boardless", for a test of a user without boards.
       boards: email.startsWith("boardless-") ? [] : [newBoard("Default", true)],

@@ -72,7 +72,7 @@ async function openBoard(
 }
 
 test.describe("The task panel", () => {
-  test("opens a card with a click and shows the task, read only", async ({
+  test("opens a card with a click and shows the task", async ({
     page,
     request,
   }) => {
@@ -106,7 +106,8 @@ test.describe("The task panel", () => {
     await expect(props.locator("dd")).toHaveText([
       "In progress",
       "Medium",
-      "Jan 6, 2020, overdue",
+      // With the hint of the clear button beside the date (editing, APP-2).
+      "Jan 6, 2020, overdueRemove to save without a due date",
       "DesignWebsite",
       "KNKari Nordmann",
     ]);
@@ -146,8 +147,12 @@ test.describe("The task panel", () => {
     await expect(
       dialog.locator("section", { hasText: "Attachments" }).locator("li"),
     ).toHaveText(["PDFscript-v3.pdf214 kB", "sketch.png1.2 MB"]);
-    // Read only: nothing to type in, no link to a file, no comments.
-    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    // Only the title is typed in (APP-2); no checklist to tick yet, no link
+    // to a file, no comments.
+    await expect(dialog.getByRole("textbox")).toHaveCount(1);
+    await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue(
+      frontPage.title,
+    );
     await expect(dialog.getByRole("checkbox")).toHaveCount(0);
     await expect(dialog.getByText("Comments")).toHaveCount(0);
 
@@ -213,7 +218,7 @@ test.describe("The task panel", () => {
     await expect(panel(page).locator("dl dd")).toHaveText([
       "Created",
       "None",
-      "No due date",
+      "Add due date",
       "No tags",
       "Nobody",
     ]);
@@ -415,7 +420,8 @@ test.describe("The task panel on a phone", () => {
       "Tags",
       "Assignee",
     ]);
-    await expect(dialog.locator("dl dt").first()).toBeHidden();
+    // The status can be changed on a phone too (APP-2): its row is there.
+    await expect(dialog.locator("dl dt").first()).toBeVisible();
     await expect(dialog.locator("[data-status]").first()).toBeVisible();
     // Nothing on the page scrolls sideways.
     expect(

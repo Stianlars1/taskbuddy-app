@@ -17,6 +17,16 @@ import {
   useTransition,
 } from "react";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addressWithTask } from "@/lib/task/url";
@@ -32,6 +42,33 @@ type TaskPanelContext = {
 };
 
 const Context = createContext<TaskPanelContext | null>(null);
+
+type UnsavedChanges = {
+  /** Says whether the panel's form holds changes that are not saved. */
+  setDirty: (dirty: boolean) => void;
+  /** Closes the panel without asking: the form's Cancel. */
+  discardAndClose: () => void;
+};
+
+const UnsavedContext = createContext<UnsavedChanges | null>(null);
+
+/**
+ * For the panel's form: while `dirty`, closing the panel (the close button,
+ * Escape, the scrim, the browser's Back) asks first, and so does leaving the
+ * page.
+ */
+export function useUnsavedChanges(dirty: boolean): {
+  discardAndClose: () => void;
+} {
+  const unsaved = useContext(UnsavedContext);
+  if (!unsaved) throw new Error("useUnsavedChanges needs a <TaskPanel>.");
+  const { setDirty, discardAndClose } = unsaved;
+  useEffect(() => {
+    setDirty(dirty);
+  }, [setDirty, dirty]);
+  useEffect(() => () => setDirty(false), [setDirty]);
+  return { discardAndClose };
+}
 
 /** For the board's cards, which open the panel. */
 export function useTaskPanel(): TaskPanelContext {
@@ -86,6 +123,72 @@ export function TaskPanel({
   const [lastBody, setLastBody] = useState<ReactNode>(open ? body : null);
   if (open && body !== lastBody) setLastBody(body);
 
+  // Changes in the panel's form that are not saved, and why the panel asks
+  // whether to drop them: it was about to close, or Back was pressed.
+  const [dirty, setDirty] = useState(false);
+  const [asking, setAsking] = useState<"close" | "back" | null>(null);
+  // Once there are changes, an entry with the same address is on top of the
+  // history, so Back stays on the task and the panel can ask first. It stays
+  // after a save (taking it off would have Next restore the entry below it):
+  // Back from it then closes the panel, and closing takes it off first. The
+  // entry is tracked here, not in its state: Next writes over that.
+  const guarded = useRef(false);
+  const dirtyNow = useRef(false);
+  useEffect(() => {
+    dirtyNow.current = dirty;
+  }, [dirty]);
+  // Pops of that entry made here, which are not the user's Back.
+  const ownPops = useRef(0);
+
+  const pushGuard = useCallback(() => {
+    if (guarded.current) return;
+    guarded.current = true;
+    // Without an address, and with Next's own state copied: Next lets it be.
+    window.history.pushState({ ...window.history.state }, "");
+  }, []);
+
+  /** Takes the entry off the history again; resolves once it is off. */
+  const dropGuard = useCallback((): Promise<void> => {
+    if (!guarded.current) return Promise.resolve();
+    guarded.current = false;
+    ownPops.current += 1;
+    return new Promise((resolve) => {
+      const done = () => {
+        window.removeEventListener("popstate", done);
+        resolve();
+      };
+      window.addEventListener("popstate", done);
+      window.history.back();
+    });
+  }, []);
+
+  useEffect(() => {
+    function onPopState() {
+      if (ownPops.current > 0) {
+        ownPops.current -= 1;
+        return;
+      }
+      // Back left the entry: the address is the task's still. Ask, or close
+      // as Back would have without the entry.
+      if (guarded.current) {
+        guarded.current = false;
+        if (dirtyNow.current) setAsking("back");
+        else void closeRef.current();
+      }
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!dirty || !open) return;
+    if (asking === null) pushGuard();
+    // A reload or leaving the site: the browser asks, in its own words.
+    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty, open, asking, pushGuard]);
+
   const openTask = useCallback(
     (taskId: number) => {
       openedHere.current = true;
@@ -101,7 +204,28 @@ export function TaskPanel({
     [pathname, router, searchParams, show],
   );
 
-  function close() {
+  /** Closes the panel, or asks first while there are unsaved changes. */
+  function requestClose() {
+    if (dirty) setAsking("close");
+    else void close();
+  }
+
+  /** Drops the changes and closes the panel, as the user chose. */
+  function discard() {
+    setAsking(null);
+    setDirty(false);
+    void close();
+  }
+
+  /** Keeps the panel open with its changes. */
+  function keepEditing() {
+    setAsking(null);
+  }
+
+  async function close() {
+    // The entry for unsaved changes goes first, so the steps below start
+    // from the task's own entry.
+    await dropGuard();
     const back = openedHere.current;
     openedHere.current = false;
     // Next adds the history entry when the server has answered, not at the
@@ -121,11 +245,22 @@ export function TaskPanel({
   }
 
   const context = useMemo(() => ({ openTask }), [openTask]);
+  // The latest `discard` and `close`, behind functions that stay the same.
+  const discardRef = useRef(discard);
+  const closeRef = useRef(close);
+  useEffect(() => {
+    discardRef.current = discard;
+    closeRef.current = close;
+  });
+  const unsaved = useMemo(
+    () => ({ setDirty, discardAndClose: () => discardRef.current() }),
+    [],
+  );
 
   return (
     <Context value={context}>
       {children}
-      <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
+      <Dialog.Root open={open} onOpenChange={(next) => !next && requestClose()}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
           <Dialog.Content
@@ -157,11 +292,47 @@ export function TaskPanel({
               aria-hidden="true"
               className="mx-auto mt-2 block h-[5px] w-10 flex-none rounded-[3px] bg-border-strong md:hidden"
             />
-            {open ? body : lastBody}
+            <UnsavedContext value={unsaved}>
+              {open ? body : lastBody}
+            </UnsavedContext>
+            <DiscardPrompt
+              open={asking !== null}
+              onKeep={keepEditing}
+              onDiscard={discard}
+            />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
     </Context>
+  );
+}
+
+/** Asks whether to drop the changes that are not saved. */
+function DiscardPrompt({
+  open,
+  onKeep,
+  onDiscard,
+}: {
+  open: boolean;
+  onKeep: () => void;
+  onDiscard: () => void;
+}) {
+  const t = useTranslations("TaskPanel.edit.discard");
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && onKeep()}>
+      <AlertDialogContent size="sm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("title")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("body")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("keep")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onDiscard}>
+            {t("discard")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

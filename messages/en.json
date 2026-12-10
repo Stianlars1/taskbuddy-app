@@ -143,6 +143,40 @@
       "count": "{count, plural, one {# file} other {# files}}",
       "empty": "No attachments.",
       "unknownSize": "Size unknown"
+    },
+    "edit": {
+      "title": "Title",
+      "titleInvalid": "Write a title of 1 to 255 characters.",
+      "statusOf": "Status: {status}",
+      "priorityOf": "Priority: {priority}",
+      "assigneeOf": "Assignee: {assignee}",
+      "dueOf": "Due date: {date}",
+      "addDue": "Add due date",
+      "removeDue": "Remove due date",
+      "removeDueHint": "Remove to save without a due date",
+      "pickDue": "Pick a due date",
+      "you": "{name} (you)",
+      "unsaved": "Unsaved changes",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving …",
+      "saved": "Saved.",
+      "errors": {
+        "invalid": "Something in the changes cannot be saved. Check the title.",
+        "busy": "The task is being changed somewhere else. Nothing was saved; try again.",
+        "tooLarge": "The changes are too large to save.",
+        "rejected": "The changes were not accepted. Nothing was saved.",
+        "notFound": "The task no longer exists.",
+        "failed": "The task could not be saved. Try again.",
+        "statusChanged": "The other changes are saved. The status is not: the board was changed somewhere else. Try again.",
+        "statusFailed": "The other changes are saved. The status could not be changed; try again."
+      },
+      "discard": {
+        "title": "Discard your changes?",
+        "body": "The changes to this task are not saved.",
+        "keep": "Keep editing",
+        "discard": "Discard"
+      }
     }
   },
   "Shell": {

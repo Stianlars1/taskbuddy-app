@@ -1,4 +1,5 @@
 import {
+  lanesOf,
   type LaneTone,
   shownStatuses,
   type TagTone,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/date/calendar";
 import type { DisplayText } from "@/lib/rich-text/display";
 
+import { type TaskValues, taskValuesOf } from "./edit";
 import type { Attachment, Task } from "./schema";
 
 // A task as the panel shows it. As with the board's cards, what depends on
@@ -56,6 +58,10 @@ export type TaskView = Pick<
     /** "214 kB", or null when the size is not known. */
     size: string | null;
   }[];
+  /** The fields the panel edits, as the task has them. */
+  values: TaskValues;
+  /** What the status can be set to: the board's lanes, in their order. */
+  statuses: { statusId: number; code: StatusCode; tone: StatusTone }[];
 };
 
 function statusOf(
@@ -131,6 +137,12 @@ export function taskView(
       fileName: file.fileName,
       kind: fileKind(file),
       size: file.size === null ? null : formatFileSize(file.size, locale),
+    })),
+    values: taskValuesOf(task),
+    statuses: lanesOf(board).map(({ statusId, code, tone }) => ({
+      statusId,
+      code,
+      tone,
     })),
   };
 }

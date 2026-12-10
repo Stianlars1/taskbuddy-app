@@ -2,13 +2,17 @@ import "server-only";
 
 import { unstable_rethrow } from "next/navigation";
 
+import type { Locale } from "@/i18n/routing";
 import type { Board } from "@/lib/board/schema";
 import type { CalendarDay } from "@/lib/date/calendar";
 import { textForDisplay } from "@/lib/rich-text/display";
+import { initials } from "@/lib/initials";
 import { taskView } from "@/lib/task/view";
+import { getCurrentUser } from "@/server/session/current-user";
 import { getMyTask } from "@/server/tasks/my-tasks";
 
-import { TaskDetails, TaskFailed, TaskNotFound } from "./task-details";
+import { TaskFailed, TaskNotFound } from "./task-details";
+import { type Me, TaskEditor } from "./task-editor";
 
 /**
  * What the panel shows for `value`, the task the address names: the task, or
@@ -27,8 +31,23 @@ export async function TaskPanelContents({
   locale: string;
 }) {
   let task: Awaited<ReturnType<typeof getMyTask>>;
+  let me: Me;
   try {
-    task = await getMyTask(value);
+    // The user is read for the page already (the call is cached): the one
+    // person a task can be assigned to.
+    const [found, user] = await Promise.all([
+      getMyTask(value),
+      getCurrentUser(locale as Locale),
+    ]);
+    task = found;
+    me = {
+      id: user.id,
+      initials: initials(user),
+      name: [user.firstName, user.lastName]
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .join(" "),
+    };
   } catch (error) {
     // A redirect (to sign-in) goes on.
     unstable_rethrow(error);
@@ -47,5 +66,15 @@ export async function TaskPanelContents({
     console.error("Showing a task failed.", error);
     return <TaskFailed />;
   }
-  return <TaskDetails task={view} />;
+  return (
+    <TaskEditor
+      // A new task is a new form.
+      key={task.id}
+      task={view}
+      boardId={String(board.id)}
+      me={me}
+      today={today}
+      locale={locale}
+    />
+  );
 }

@@ -143,6 +143,40 @@
       "count": "{count, plural, one {# fil} other {# filer}}",
       "empty": "Ingen vedlegg.",
       "unknownSize": "Ukjent størrelse"
+    },
+    "edit": {
+      "title": "Tittel",
+      "titleInvalid": "Skriv en tittel på 1 til 255 tegn.",
+      "statusOf": "Status: {status}",
+      "priorityOf": "Prioritet: {priority}",
+      "assigneeOf": "Ansvarlig: {assignee}",
+      "dueOf": "Forfallsdato: {date}",
+      "addDue": "Legg til forfallsdato",
+      "removeDue": "Fjern forfallsdato",
+      "removeDueHint": "Fjern for å lagre uten frist",
+      "pickDue": "Velg forfallsdato",
+      "you": "{name} (deg)",
+      "unsaved": "Ulagrede endringer",
+      "cancel": "Avbryt",
+      "save": "Lagre",
+      "saving": "Lagrer …",
+      "saved": "Lagret.",
+      "errors": {
+        "invalid": "Noe i endringene kan ikke lagres. Sjekk tittelen.",
+        "busy": "Oppgaven endres et annet sted akkurat nå. Ingenting ble lagret; prøv igjen.",
+        "tooLarge": "Endringene er for store til å lagres.",
+        "rejected": "Endringene ble ikke godtatt. Ingenting ble lagret.",
+        "notFound": "Oppgaven finnes ikke lenger.",
+        "failed": "Oppgaven kunne ikke lagres. Prøv igjen.",
+        "statusChanged": "De andre endringene er lagret. Statusen er ikke det: tavla ble endret et annet sted. Prøv igjen.",
+        "statusFailed": "De andre endringene er lagret. Statusen kunne ikke endres; prøv igjen."
+      },
+      "discard": {
+        "title": "Forkaste endringene?",
+        "body": "Endringene i oppgaven er ikke lagret.",
+        "keep": "Fortsett å redigere",
+        "discard": "Forkast"
+      }
     }
   },
   "Shell": {
