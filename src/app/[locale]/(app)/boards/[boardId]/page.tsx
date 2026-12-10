@@ -5,33 +5,49 @@ import { Suspense } from "react";
 
 import { BoardIcon } from "@/components/board/board-icon";
 import { BoardLanes } from "@/components/board/board-lanes";
+import { TaskPanel, TaskPanelLoading } from "@/components/task/task-panel";
+import { TaskPanelContents } from "@/components/task/task-panel-contents";
 import { Skeleton } from "@/components/ui/skeleton";
 import { boardFacts } from "@/lib/board/columns";
 import { boardTimeZone } from "@/lib/board/time-zone";
 import { laneViews } from "@/lib/board/view";
 import { todayIn } from "@/lib/date/calendar";
+import { taskInAddress, taskParam } from "@/lib/task/url";
 import { getMyBoard } from "@/server/boards/my-boards";
+import { getMyTask } from "@/server/tasks/my-tasks";
 
 // The id is only known on request: everything that reads it waits behind the
-// <Suspense>, and the shell around it is made at build time.
+// <Suspense>, and the shell around it is made at build time. `?task=` names the
+// task the panel shows.
 export default function BoardPage({
   params,
+  searchParams,
 }: PageProps<"/[locale]/boards/[boardId]">) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <Suspense fallback={<BoardSkeleton />}>
-        {params.then(({ boardId }) => (
-          <Board boardId={boardId} />
+        {Promise.all([params, searchParams]).then(([{ boardId }, query]) => (
+          <Board boardId={boardId} task={taskInAddress(query[taskParam])} />
         ))}
       </Suspense>
     </div>
   );
 }
 
-async function Board({ boardId }: { boardId: string }) {
+async function Board({
+  boardId,
+  task,
+}: {
+  boardId: string;
+  task: string | null;
+}) {
+  // The panel's task is read beside the board, not after it (the read is
+  // cached: the panel's contents await this one). A failure is the panel's.
+  if (task !== null) getMyTask(task).catch(() => {});
   const board = await getMyBoard(boardId);
-  const [t, locale, messages] = await Promise.all([
+  const [t, tPanel, locale, messages] = await Promise.all([
     getTranslations("Board"),
+    getTranslations("TaskPanel"),
     getLocale(),
     getMessages(),
   ]);
@@ -64,13 +80,33 @@ async function Board({ boardId }: { boardId: string }) {
           )}
         </p>
       </div>
-      {/* The lanes are rendered in the browser too: they get their texts. */}
-      <NextIntlClientProvider messages={{ Board: messages.Board }}>
-        <BoardLanes
-          boardId={boardId}
-          version={board.version}
-          lanes={laneViews(board, today, locale)}
-        />
+      {/* The lanes and the panel are rendered in the browser too: they get their texts. */}
+      <NextIntlClientProvider
+        messages={{ Board: messages.Board, TaskPanel: messages.TaskPanel }}
+      >
+        <TaskPanel
+          task={task}
+          contents={
+            task !== null && (
+              <Suspense
+                fallback={<TaskPanelLoading label={tPanel("loading")} />}
+              >
+                <TaskPanelContents
+                  value={task}
+                  board={board}
+                  today={today}
+                  locale={locale}
+                />
+              </Suspense>
+            )
+          }
+        >
+          <BoardLanes
+            boardId={boardId}
+            version={board.version}
+            lanes={laneViews(board, today, locale)}
+          />
+        </TaskPanel>
       </NextIntlClientProvider>
     </>
   );

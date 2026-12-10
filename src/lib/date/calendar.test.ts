@@ -5,6 +5,7 @@ import {
   dueState,
   endOfWeek,
   formatDay,
+  formatFullDay,
   isCalendarDay,
   todayIn,
 } from "./calendar";
@@ -74,5 +75,18 @@ describe("formatDay", () => {
   it("adds the year when it is not this year", () => {
     expect(formatDay("2027-01-04", "nb", today)).toBe("4. jan. 2027");
     expect(formatDay("2027-01-04", "en", today)).toBe("Jan 4, 2027");
+  });
+});
+
+describe("formatFullDay", () => {
+  it("writes the day, the month and the year in each language", () => {
+    expect(formatFullDay("2026-12-08", "nb")).toBe("8. des. 2026");
+    expect(formatFullDay("2026-12-08", "en")).toBe("Dec 8, 2026");
+  });
+
+  it("does not move the day, in whatever zone the process runs", () => {
+    // Midnight UTC is the day before in New York: formatted in UTC, it is not.
+    expect(formatFullDay("2026-01-01", "en")).toBe("Jan 1, 2026");
+    expect(formatFullDay("1970-01-02", "nb")).toBe("2. jan. 1970");
   });
 });

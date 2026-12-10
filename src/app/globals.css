@@ -25,6 +25,7 @@
   --color-warning-text: var(--warning-text);
   --color-warning-tint: var(--warning-tint);
   --color-table: var(--table);
+  --color-scrim: var(--scrim);
   --color-lane: var(--lane);
   --color-lane-border: var(--lane-border);
   --color-st-created: var(--st-created);
@@ -192,6 +193,8 @@
   --tg-grey-bg: #e7eaee;
   --tg-grey-fg: #4a505a;
   --table: #f2f3f6;
+  /* behind the task panel */
+  --scrim: rgba(15, 23, 42, 0.42);
   --lane: #e7eaee;
   --lane-border: #dce0e6;
   --elevation-sm:
@@ -295,6 +298,7 @@
   --tg-grey-bg: #17181b;
   --tg-grey-fg: #b1b8c3;
   --table: #070708;
+  --scrim: rgba(0, 0, 0, 0.66);
   --lane: #0e0f11;
   --lane-border: #1f2226;
   --elevation-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -329,4 +333,73 @@
    belongs on the page that uses it, which says so on <html> (sign-up-form). */
 html:not([data-recaptcha]) .grecaptcha-badge {
   visibility: hidden;
+}
+
+/* A task's text, as the panel shows it (sanitised: src/lib/rich-text/display.ts). */
+@layer components {
+  .rich-text {
+    font-size: 15px;
+    line-height: 24px;
+    overflow-wrap: anywhere;
+  }
+  .rich-text :where(p, ul, ol, pre, blockquote, h4, h5, h6) + :where(*) {
+    margin-top: 8px;
+  }
+  .rich-text :where(ul) {
+    list-style: disc;
+    padding-left: 20px;
+  }
+  .rich-text :where(ol) {
+    list-style: decimal;
+    padding-left: 20px;
+  }
+  .rich-text :where(li > ul, li > ol) {
+    margin-top: 2px;
+  }
+  .rich-text :where(ul ul) {
+    list-style: circle;
+  }
+  .rich-text :where(ol ol) {
+    list-style: lower-alpha;
+  }
+  .rich-text :where(strong) {
+    font-weight: 600;
+  }
+  .rich-text :where(h4) {
+    font-size: 17px;
+    line-height: 26px;
+    font-weight: 600;
+  }
+  .rich-text :where(h5, h6) {
+    font-weight: 600;
+  }
+  .rich-text :where(a) {
+    color: var(--selected-foreground);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .rich-text :where(code) {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    border-radius: 4px;
+    background: var(--muted);
+    padding: 1px 4px;
+  }
+  .rich-text :where(pre) {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    white-space: pre-wrap;
+    border-radius: 8px;
+    background: var(--muted);
+    padding: 10px 12px;
+  }
+  .rich-text :where(pre code) {
+    background: none;
+    padding: 0;
+  }
+  .rich-text :where(blockquote) {
+    border-left: 3px solid var(--border-strong);
+    padding-left: 12px;
+    color: var(--muted-foreground);
+  }
 }

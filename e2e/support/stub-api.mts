@@ -32,6 +32,8 @@ type Account = {
   boards: StubBoard[];
   /** How many of the next tasks made are refused with 409 BOARD_CHANGED. */
   heldCreates: number;
+  /** While true, reading one task (GET /api/v2/tasks/{id}) fails with 500. */
+  taskReadFails: boolean;
 };
 
 type StubCard = {
@@ -45,6 +47,16 @@ type StubCard = {
   checklist: { done: number; total: number };
   /** The id of the account the card is assigned to. */
   assigneeId: number | null;
+  /** What only the task (GET /api/v2/tasks/{id}) shows. */
+  description: string | null;
+  content: string | null;
+  checklistItems: { id: number; text: string; done: boolean }[];
+  attachments: {
+    id: number;
+    fileName: string;
+    mimeType: string;
+    size: number | null;
+  }[];
 };
 
 type StubBoard = {
@@ -169,10 +181,18 @@ function assigneeOf(account: Account) {
   };
 }
 
-const cardOf = (owner: Account, { assigneeId, ...card }: StubCard) => ({
-  ...card,
+// What a card on the board shows: the task's own fields stay out.
+const cardOf = (owner: Account, card: StubCard) => ({
+  id: card.id,
+  title: card.title,
+  priority: card.priority,
+  dueDate: card.dueDate,
+  tags: card.tags,
+  commentCount: card.commentCount,
+  attachmentCount: card.attachmentCount,
+  checklist: card.checklist,
   // Today only the board's owner can be assigned.
-  assignee: assigneeId === owner.id ? assigneeOf(owner) : null,
+  assignee: card.assigneeId === owner.id ? assigneeOf(owner) : null,
 });
 
 const boardOf = (owner: Account, board: StubBoard) => ({
@@ -190,6 +210,38 @@ const boardOf = (owner: Account, board: StubBoard) => ({
       cards: cards.map((card) => cardOf(owner, card)),
     })),
 });
+
+/** A card as GET /api/v2/tasks/{id} answers it. The times are fixed. */
+function taskOf(owner: Account, card: StubCard, statusId: number) {
+  const boardIds = owner.boards
+    .filter((board) =>
+      [...board.columns.values()].some((cards) => cards.includes(card)),
+    )
+    .map(({ id }) => id)
+    .sort((a, b) => a - b);
+  const { assignee } = cardOf(owner, card);
+  return {
+    id: card.id,
+    title: card.title,
+    description: card.description,
+    content: card.content,
+    statusId,
+    priority: card.priority,
+    dueDate: card.dueDate,
+    tags: card.tags,
+    boardIds,
+    commentCount: card.commentCount,
+    attachments: card.attachments,
+    assignee,
+    checklist: {
+      done: card.checklistItems.filter(({ done }) => done).length,
+      total: card.checklistItems.length,
+      items: card.checklistItems,
+    },
+    createdAt: "2026-12-09T10:15:30.123Z",
+    updatedAt: "2026-12-09T10:15:30.123Z",
+  };
+}
 
 /** The account a v2 call is made for, or the reason there is none. */
 function caller(request: IncomingMessage): Account | "unauthorized" {
@@ -325,6 +377,25 @@ async function answer(
     return json(response, 200, boardOf(account, board));
   }
 
+  // Like the API (TaskDto): one of the caller's tasks, with its checklist and
+  // the names of its files. Another user's task is a 404, like one that does
+  // not exist; so is an id that cannot be one.
+  const taskPath = /^\/api\/v2\/tasks\/([^/?]+)$/.exec(request.url ?? "");
+  if (request.method === "GET" && taskPath) {
+    const account = caller(request);
+    if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
+    if (account.away) return void response.destroy();
+    if (account.taskReadFails) return fail(response, 500, "INTERNAL_ERROR");
+    const taskId = /^[1-9]\d*$/.test(taskPath[1]) ? Number(taskPath[1]) : 0;
+    for (const board of account.boards) {
+      for (const [statusId, cards] of board.columns) {
+        const card = cards.find(({ id }) => id === taskId);
+        if (card) return json(response, 200, taskOf(account, card, statusId));
+      }
+    }
+    return fail(response, 404, "NOT_FOUND");
+  }
+
   // Not in the API. Moves the board's version on, as a move made elsewhere
   // would: { email, boardId }.
   if (route === "POST /stub/board/bump") {
@@ -398,6 +469,10 @@ async function answer(
       attachmentCount: 0,
       checklist: { done: 0, total: 0 },
       assigneeId,
+      description: null,
+      content: null,
+      checklistItems: [],
+      attachments: [],
     };
     column.splice(index, 0, card);
     board.version += 1;
@@ -453,27 +528,50 @@ async function answer(
     if (typeof body.heldCreates === "number") {
       account.heldCreates = body.heldCreates;
     }
+    if (typeof body.taskReadFails === "boolean") {
+      account.taskReadFails = body.taskReadFails;
+    }
     return json(response, 200, { refreshes: account.refreshes });
   }
 
   // Not in the API, which has no way to make a board yet. Adds one, with cards
   // in the statuses named by their code: { email, name, cards: [{ status,
   // title, priority?, dueDate?, tags?, commentCount?, attachmentCount?,
-  // checklist?: { done, total }, assigned?: true (to the board's owner) }] }.
+  // checklist?: { done, total }, assigned?: true (to the board's owner),
+  // description?, content?, checklistItems?: [{ text, done }],
+  // attachments?: [{ fileName, mimeType, size }] }] }. Items and attachments
+  // given win over the counts.
   if (route === "POST /stub/board") {
     const account = accounts.get(String(body.email));
     if (!account || typeof body.name !== "string") return refuse(response);
     const board = newBoard(body.name, false);
     const codes = new Map([...statuses].map(([id, code]) => [code, id]));
-    type Input = Omit<Partial<StubCard>, "tags" | "assigneeId"> & {
+    type Input = Omit<
+      Partial<StubCard>,
+      "tags" | "assigneeId" | "checklistItems" | "attachments"
+    > & {
       status: string;
       tags?: string[];
       assigned?: boolean;
+      checklistItems?: { text: string; done: boolean }[];
+      attachments?: Omit<StubCard["attachments"][number], "id">[];
     };
     const cards = (Array.isArray(body.cards) ? body.cards : []) as Input[];
     for (const card of cards) {
       const statusId = codes.get(card.status);
       if (!statusId) return refuse(response);
+      // Without items, as many as the counts say, the first ones done.
+      const counts = card.checklist ?? { done: 0, total: 0 };
+      const items =
+        card.checklistItems ??
+        Array.from({ length: counts.total }, (_, index) => ({
+          text: `Item ${index + 1}`,
+          done: index < counts.done,
+        }));
+      const attachments = (card.attachments ?? []).map((file) => ({
+        id: nextId(),
+        ...file,
+      }));
       board.columns.get(statusId)!.push({
         id: nextId(),
         title: String(card.title),
@@ -481,9 +579,18 @@ async function answer(
         dueDate: card.dueDate ?? null,
         tags: (card.tags ?? []).map((name) => ({ id: nextId(), name })),
         commentCount: card.commentCount ?? 0,
-        attachmentCount: card.attachmentCount ?? 0,
-        checklist: card.checklist ?? { done: 0, total: 0 },
+        attachmentCount: card.attachments
+          ? attachments.length
+          : (card.attachmentCount ?? 0),
+        checklist: {
+          done: items.filter(({ done }) => done).length,
+          total: items.length,
+        },
         assigneeId: card.assigned ? account.id : null,
+        description: card.description ?? null,
+        content: card.content ?? null,
+        checklistItems: items.map((item) => ({ id: nextId(), ...item })),
+        attachments,
       });
     }
     account.boards.push(board);
@@ -518,6 +625,7 @@ async function answer(
       away: false,
       late: 0,
       heldCreates: 0,
+      taskReadFails: false,
       // The API makes one on sign-up. Not for an address that starts with
       // "boardless", for a test of a user without boards.
       boards: email.startsWith("boardless-") ? [] : [newBoard("Default", true)],

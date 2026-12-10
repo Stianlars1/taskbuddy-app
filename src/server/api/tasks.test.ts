@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { createTask } from "./tasks";
+import { createTask, getTask } from "./tasks";
 
 const fetchMock = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>();
 
@@ -47,4 +47,86 @@ it("gives a conflict when the board was held too long", async () => {
   await expect(
     createTask("token", { boardId: 7, statusId: 2, title: "T" }),
   ).rejects.toMatchObject({ kind: "conflict" });
+});
+
+const task = {
+  id: 40,
+  title: "Lag tilbud",
+  description: "Kort",
+  content: "<p>Lang</p>",
+  statusId: 2,
+  priority: "HIGH",
+  dueDate: "2026-12-08",
+  tags: [{ id: 3, name: "Design" }],
+  boardIds: [7],
+  commentCount: 2,
+  attachments: [
+    { id: 5, fileName: "manus.pdf", mimeType: "application/pdf", size: 214000 },
+    { id: 6, fileName: "gammel.png", mimeType: "image/png", size: null },
+  ],
+  assignee: { id: 1, initials: "KN", name: "Kari Nordmann" },
+  checklist: {
+    done: 1,
+    total: 2,
+    items: [
+      { id: 8, text: "Ett", done: true },
+      { id: 9, text: "To", done: false },
+    ],
+  },
+  createdAt: "2026-12-08T10:15:30.123Z",
+  updatedAt: null,
+};
+
+it("reads one task with a GET", async () => {
+  fetchMock.mockResolvedValue(Response.json(task));
+  await expect(getTask("token", 40)).resolves.toEqual(task);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(String(url)).toBe("http://localhost:8080/api/v2/tasks/40");
+  expect(init.method).toBe("GET");
+  expect(new Headers(init.headers).get("authorization")).toBe("Bearer token");
+});
+
+it("reads a task with nothing in it", async () => {
+  const empty = {
+    ...task,
+    description: null,
+    content: null,
+    statusId: null,
+    priority: null,
+    dueDate: null,
+    tags: [],
+    attachments: [],
+    assignee: null,
+    checklist: { done: 0, total: 0, items: [] },
+    createdAt: null,
+  };
+  fetchMock.mockResolvedValue(Response.json(empty));
+  await expect(getTask("token", 40)).resolves.toEqual(empty);
+});
+
+it("gives not_found for a task that is not the user's", async () => {
+  fetchMock.mockResolvedValue(
+    Response.json(
+      { success: false, code: "NOT_FOUND", message: "x", data: null },
+      { status: 404 },
+    ),
+  );
+  await expect(getTask("token", 41)).rejects.toMatchObject({
+    kind: "not_found",
+  });
+});
+
+it.each([
+  ["a due date that is not a day", { dueDate: "2026-02-30" }],
+  ["a priority it does not know", { priority: "URGENT" }],
+  ["a checklist without items", { checklist: { done: 0, total: 0 } }],
+  [
+    "an attachment without a name",
+    { attachments: [{ id: 5, mimeType: "x", size: 1 }] },
+  ],
+])("refuses %s", async (_name, change) => {
+  fetchMock.mockResolvedValue(Response.json({ ...task, ...change }));
+  await expect(getTask("token", 40)).rejects.toMatchObject({
+    kind: "invalid_response",
+  });
 });

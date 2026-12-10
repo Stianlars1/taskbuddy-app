@@ -51,6 +51,7 @@ import {
   targetOf,
 } from "@/lib/board/move";
 import type { CardView, LaneView } from "@/lib/board/view";
+import { useTaskPanel } from "@/components/task/task-panel";
 import { moveCardAction, type MoveResult } from "@/server/boards/actions";
 
 import { AddTask } from "./add-task";
@@ -67,7 +68,9 @@ function SortableCard({
   disabled: boolean;
 }) {
   const t = useTranslations("Board.drag");
+  const { openTask } = useTaskPanel();
   const {
+    active,
     attributes,
     listeners,
     setNodeRef,
@@ -86,6 +89,24 @@ function SortableCard({
         ref={setNodeRef}
         {...attributes}
         {...listeners}
+        // A click opens the task. One at the end of a drag does not come here:
+        // dnd-kit stops it.
+        onClick={() => openTask(card.id)}
+        // Enter opens the task; Space picks the card up (the keyboard sensor
+        // starts on Space only). While a card is held, Enter drops it.
+        onKeyDown={(event) => {
+          listeners?.onKeyDown?.(event);
+          if (
+            event.key !== "Enter" ||
+            event.defaultPrevented ||
+            event.repeat ||
+            active !== null
+          ) {
+            return;
+          }
+          event.preventDefault();
+          openTask(card.id);
+        }}
         // While a move is on its way, the next one waits: it needs the board's
         // version after this one.
         aria-disabled={disabled}
@@ -251,8 +272,15 @@ export function BoardLanes({
     useSensor(TouchSensor, {
       activationConstraint: { delay: 200, tolerance: 6 },
     }),
+    // Space picks a card up. Enter is left to open it; Space, Enter or Tab
+    // still drop it.
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: {
+        start: ["Space"],
+        cancel: ["Escape"],
+        end: ["Space", "Enter", "Tab"],
+      },
     }),
   );
 

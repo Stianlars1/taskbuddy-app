@@ -14,7 +14,7 @@ import type { Priority } from "@/lib/board/schema";
 import type { CardView } from "@/lib/board/view";
 import { cn } from "@/lib/utils";
 
-const tagColour: Record<TagTone, string> = {
+export const tagColour: Record<TagTone, string> = {
   blue: "bg-tg-blue text-tg-blue-foreground",
   teal: "bg-tg-teal text-tg-teal-foreground",
   green: "bg-tg-green text-tg-green-foreground",
@@ -33,13 +33,22 @@ const priorityBars: Record<Priority, { lit: number; colour: string }> = {
 };
 const barHeights = ["h-[5px]", "h-2", "h-3"];
 
-function PriorityBars({ priority }: { priority: Priority }) {
+/** Three bars, as many lit as the priority is high. Said, unless `decorative`. */
+export function PriorityBars({
+  priority,
+  decorative = false,
+}: {
+  priority: Priority;
+  /** When the level is written next to the bars. */
+  decorative?: boolean;
+}) {
   const t = useTranslations("Board.priority");
   const { lit, colour } = priorityBars[priority];
   return (
     <span
-      role="img"
-      aria-label={t("label", { level: t(priority) })}
+      {...(decorative
+        ? { "aria-hidden": true }
+        : { role: "img", "aria-label": t("label", { level: t(priority) }) })}
       className="inline-flex h-3 items-end gap-0.5"
     >
       {barHeights.map((height, index) => (

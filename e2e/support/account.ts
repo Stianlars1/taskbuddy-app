@@ -44,12 +44,18 @@ export async function existingAccount(
 /**
  * Asks the stub API how many times the account's session was refreshed. With
  * `away` it stops, or starts again, to answer whoever has the account's tokens.
- * With `late` it takes that many milliseconds to tell who the user is.
+ * With `late` it takes that many milliseconds to tell who the user is. With
+ * `taskReadFails` reading one task fails (500), and the board does not.
  */
 export async function inStub(
   request: APIRequestContext,
   { email }: Pick<TestAccount, "email">,
-  change: { away?: boolean; late?: number; heldCreates?: number } = {},
+  change: {
+    away?: boolean;
+    late?: number;
+    heldCreates?: number;
+    taskReadFails?: boolean;
+  } = {},
 ): Promise<{ refreshes: number }> {
   const response = await request.post(`${stubURL}/stub/account`, {
     data: { email, ...change },
@@ -82,6 +88,11 @@ export type StubCardInput = {
   checklist?: { done: number; total: number };
   /** Assigned to the board's owner. */
   assigned?: boolean;
+  /** Only the task panel shows these. Items and files win over the counts. */
+  description?: string;
+  content?: string;
+  checklistItems?: { text: string; done: boolean }[];
+  attachments?: { fileName: string; mimeType: string; size: number | null }[];
 };
 
 /**
@@ -93,10 +104,17 @@ export async function addBoard(
   { email }: Pick<TestAccount, "email">,
   name: string,
   cards: StubCardInput[] = [],
-): Promise<{ id: number; version: number }> {
+): Promise<StubBoardAnswer> {
   const response = await request.post(`${stubURL}/stub/board`, {
     data: { email, name, cards },
   });
   expect(response.status()).toBe(200);
-  return (await response.json()) as { id: number; version: number };
+  return (await response.json()) as StubBoardAnswer;
 }
+
+/** What the tests read of a board the stub answers. */
+export type StubBoardAnswer = {
+  id: number;
+  version: number;
+  columns: { cards: { id: number; title: string }[] }[];
+};
