@@ -62,6 +62,30 @@ const droppedWithText = [
  * browser reads "\\" as "/" in a web address.) */
 const webAddress = /^(?:https?:[\\/]{2}|mailto:)/i;
 
+/**
+ * `href` as the link keeps it, or null for none. Read as a browser reads it
+ * (white space and control characters at the ends, U+0000 to U+0020, and tabs
+ * and line breaks anywhere are ignored), it must be a web address with its
+ * host or a mail address. What is kept is the address written out in full, as
+ * the URL parser reads it: nothing in it is read against this app's address.
+ */
+function linkAddress(href: string | undefined): { href: string } | null {
+  if (!href) return null;
+  const read = href.replace(
+    /^[\u0000-\u0020]+|[\u0000-\u0020]+$|[\t\n\r]/g,
+    "",
+  );
+  if (!webAddress.test(read)) return null;
+  try {
+    const url = new URL(read);
+    return ["http:", "https:", "mailto:"].includes(url.protocol)
+      ? { href: url.href }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 // What the read view shows. The panel's title is an <h2> and its sections are
 // <h3>: the text's headings come below them.
 const allowList: sanitizeHtml.IOptions = {
@@ -111,9 +135,7 @@ const allowList: sanitizeHtml.IOptions = {
     a: (_tagName, attribs) => ({
       tagName: "a",
       attribs: {
-        ...(attribs.href && webAddress.test(attribs.href.trim())
-          ? { href: attribs.href }
-          : {}),
+        ...(linkAddress(attribs.href) ?? {}),
         rel: "noopener noreferrer nofollow",
         target: "_blank",
       },
@@ -143,7 +165,8 @@ type Scan = {
  * The pass stops when elements are nested more than `deepestNesting` levels
  * down: htmlparser2 keeps its open elements in an array it adds to at the
  * front, so its time grows with the square of the depth. It stops, too, after
- * more parts (tags, attributes, texts, comments) than a text of `textLimit`
+ * more parts (tags, attributes and their character references, texts,
+ * comments) than a text of `textLimit`
  * characters can have: an old text can be megabytes, but of a few pictures,
  * and the parts are what take the time.
  */
@@ -190,6 +213,13 @@ function scan(source: string): Scan {
       next(start, end);
     };
   }
+  // So is each character reference in an attribute: the parser adds each to
+  // the value one at a time.
+  const entity = parser.onattribentity.bind(parser);
+  parser.onattribentity = (codePoint: number) => {
+    part();
+    entity(codePoint);
+  };
   parser.write(source);
   if (stopped) return { text: source, images: 0, stopped };
   parser.end();

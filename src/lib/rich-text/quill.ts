@@ -134,14 +134,18 @@ const isMarker = (node: ChildNode): boolean =>
 const isImage = (node: ChildNode): boolean =>
   node instanceof Element && node.name === "img";
 
-/** True when `node` holds text that is shown: not in an element of `dropped`,
- * not only white space. Stops at the first such text. */
+/** True when `node` holds text that is shown: not in an element of `dropped`
+ * or a Quill marker, not only white space. Stops at the first such text. */
 function hasText(node: ChildNode, dropped: ReadonlySet<string>): boolean {
   const waiting: ChildNode[] = [node];
   for (let next = waiting.pop(); next; next = waiting.pop()) {
     if (next instanceof Text) {
       if (next.data.trim()) return true;
-    } else if (next instanceof Element && !dropped.has(next.name)) {
+    } else if (
+      next instanceof Element &&
+      !dropped.has(next.name) &&
+      !isMarker(next)
+    ) {
       for (const child of next.children) waiting.push(child);
     }
   }

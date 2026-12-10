@@ -116,22 +116,15 @@ describe("textForDisplay: links", () => {
     );
   });
 
-  it("keeps a scheme written in capitals", () => {
-    expect(html('<a href=" HTTPS://example.com/x">h</a>')).toContain(
-      'href=" HTTPS://example.com/x"',
-    );
-  });
-
-  it("keeps a web address written with backslashes, as a browser reads it", () => {
-    expect(html('<a href="https:\\\\example.com/x">h</a>')).toContain("href=");
-  });
-
-  it("keeps mailto and http", () => {
-    expect(html('<a href="mailto:a@example.com">m</a>')).toContain(
-      'href="mailto:a@example.com"',
-    );
-    expect(html('<a href="http://example.com">h</a>')).toContain(
-      'href="http://example.com"',
+  it.each([
+    [" HTTPS://example.com/x", "https://example.com/x"],
+    ["https:\\\\example.com/x", "https://example.com/x"],
+    ["https:\t//example.com", "https://example.com/"],
+    ["http://example.com", "http://example.com/"],
+    ["mailto:a@example.com", "mailto:a@example.com"],
+  ])("keeps %j written in full, as a browser reads it", (href, kept) => {
+    expect(html(`<a href="${href}">h</a>`)).toBe(
+      `<a href="${kept}" rel="noopener noreferrer nofollow" target="_blank">h</a>`,
     );
   });
 
@@ -160,7 +153,11 @@ describe("textForDisplay: links", () => {
     "https:/api/v2/tasks/1",
     "HTTPS:#main",
     "http:/x",
-    "https:\t//example.com",
+    // Space a browser does not ignore: the address would be relative.
+    "&nbsp;https://../../api/v2/tasks/1",
+    "&#xFEFF;https://example.com",
+    "&#x3000;https://example.com",
+    "&nbsp;mailto:a@example.com",
   ])("drops the address %j and keeps the text", (href) => {
     expect(html(`<p><a href="${href}">klikk</a></p>`)).toBe(
       '<p><a rel="noopener noreferrer nofollow" target="_blank">klikk</a></p>',
@@ -258,6 +255,12 @@ describe("textForDisplay: images", () => {
         '<p>a <a href="https://e.x/"> <script>x</script><span class="ql-ui"></span></a>b</p>',
       ),
     ).toBe("<p>a b</p>");
+  });
+
+  it("drops a link whose only text is in Quill's marker", () => {
+    expect(
+      html('<p><a href="https://e.x/"><span class="ql-ui">x</span></a>b</p>'),
+    ).toBe("<p>b</p>");
   });
 
   it("keeps a link whose text is further in", () => {

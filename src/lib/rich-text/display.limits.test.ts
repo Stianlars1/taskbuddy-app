@@ -121,6 +121,10 @@ describe("textForDisplay: texts far above the limit take little time", () => {
     ["comments", filled("<!---->", big)],
     ["entities", filled("&amp;", big)],
     ["entities in an attribute", filled("&amp;", big, '<p title="', '">')],
+    [
+      "short entities in an image's attribute",
+      filled("&lt", big, '<img title="', '"><p>x</p>'),
+    ],
     ["a long attribute", filled("A", big, "<p title=", ">")],
     ["a long comment", filled("-", big, "<!--", "-->")],
     ["plain text", filled("tekst ", big)],
