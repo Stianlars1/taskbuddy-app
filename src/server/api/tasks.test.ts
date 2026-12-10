@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createTask, getTask } from "./tasks";
+import { createTask, getTask, patchTask } from "./tasks";
 
 const fetchMock = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>();
 
@@ -128,5 +128,59 @@ it.each([
   fetchMock.mockResolvedValue(Response.json({ ...task, ...change }));
   await expect(getTask("token", 40)).rejects.toMatchObject({
     kind: "invalid_response",
+  });
+});
+
+describe("patchTask", () => {
+  it("sends only the keys that are there, null included", async () => {
+    fetchMock.mockResolvedValue(Response.json({ ...task, dueDate: null }));
+    await expect(
+      patchTask("token", 40, {
+        title: "Ny",
+        dueDate: null,
+        priority: undefined,
+      }),
+    ).resolves.toMatchObject({ id: 40, dueDate: null });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("http://localhost:8080/api/v2/tasks/40");
+    expect(init.method).toBe("PATCH");
+    // `priority: undefined` is not sent: it would not be told from absent.
+    expect(String(init.body)).toBe('{"title":"Ny","dueDate":null}');
+  });
+
+  it("leaves the due date out when it is not changed", async () => {
+    fetchMock.mockResolvedValue(Response.json(task));
+    await patchTask("token", 40, { title: "Ny" });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      title: "Ny",
+    });
+  });
+
+  it("never sends a key it does not know", async () => {
+    fetchMock.mockResolvedValue(Response.json(task));
+    await patchTask("token", 40, {
+      assigneeId: 1,
+      ...({ tags: ["x"] } as object),
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      assigneeId: 1,
+    });
+  });
+
+  it.each([
+    [409, "conflict"],
+    [413, "refused"],
+    [400, "validation"],
+    [404, "not_found"],
+  ] as const)("gives HTTP %i as %s", async (status, kind) => {
+    fetchMock.mockResolvedValue(
+      Response.json(
+        { success: false, code: "X", message: "x", data: null },
+        { status },
+      ),
+    );
+    await expect(patchTask("token", 40, { title: "Ny" })).rejects.toMatchObject(
+      { kind, status },
+    );
   });
 });

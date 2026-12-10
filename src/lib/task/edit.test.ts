@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  changesBetween,
+  isUnchanged,
+  taskChangesSchema,
+  type TaskValues,
+} from "./edit";
+
+const saved: TaskValues = {
+  title: "Lag tilbud",
+  dueDate: null,
+  priority: "MEDIUM",
+  assigneeId: 1,
+  statusId: 7,
+};
+
+describe("changesBetween", () => {
+  it("has nothing when nothing changed", () => {
+    expect(changesBetween(saved, { ...saved })).toEqual({ changes: {} });
+    expect(isUnchanged(saved, { ...saved })).toBe(true);
+  });
+
+  it("leaves the due date out when only the title changed", () => {
+    // The done-check: a task without a due date is saved without getting one.
+    const { changes } = changesBetween(saved, { ...saved, title: "Ny" });
+    expect(changes).toEqual({ title: "Ny" });
+    expect("dueDate" in changes).toBe(false);
+  });
+
+  it("sends a set due date as its day, and a removed one as null", () => {
+    expect(
+      changesBetween(saved, { ...saved, dueDate: "2026-03-29" }).changes,
+    ).toEqual({ dueDate: "2026-03-29" });
+    expect(
+      changesBetween(
+        { ...saved, dueDate: "2026-03-29" },
+        { ...saved, dueDate: null },
+      ).changes,
+    ).toEqual({ dueDate: null });
+  });
+
+  it("removes the priority and the assignee with null", () => {
+    expect(
+      changesBetween(saved, { ...saved, priority: null, assigneeId: null })
+        .changes,
+    ).toEqual({ priority: null, assigneeId: null });
+  });
+
+  it("counts a title as changed only once trimmed", () => {
+    expect(isUnchanged(saved, { ...saved, title: "  Lag tilbud " })).toBe(true);
+    expect(changesBetween(saved, { ...saved, title: " Ny " }).changes).toEqual({
+      title: "Ny",
+    });
+  });
+
+  it("gives the status apart from the patch", () => {
+    expect(changesBetween(saved, { ...saved, statusId: 2 })).toEqual({
+      changes: {},
+      statusId: 2,
+    });
+  });
+});
+
+describe("taskChangesSchema", () => {
+  it("keeps absent apart from null", () => {
+    expect(taskChangesSchema.parse({ title: "x" })).toEqual({ title: "x" });
+    expect("dueDate" in taskChangesSchema.parse({ title: "x" })).toBe(false);
+    expect(taskChangesSchema.parse({ dueDate: null })).toEqual({
+      dueDate: null,
+    });
+  });
+
+  it.each([
+    ["an unknown field", { tags: ["x"] }],
+    ["a day that does not exist", { dueDate: "2026-02-30" }],
+    ["a day before 1970-01-02", { dueDate: "1970-01-01" }],
+    ["a day not written YYYY-MM-DD", { dueDate: "2026-3-1" }],
+    ["an empty title", { title: "  " }],
+    ["a title with a line break", { title: "a\nb" }],
+    ["a title over 255 characters", { title: "x".repeat(256) }],
+    ["a priority the API does not know", { priority: "URGENT" }],
+    ["an assignee that is not an id", { assigneeId: 0 }],
+  ])("refuses %s", (_name, changes) => {
+    expect(taskChangesSchema.safeParse(changes).success).toBe(false);
+  });
+
+  it("takes 255 emoji as a title", () => {
+    expect(
+      taskChangesSchema.safeParse({ title: "😀".repeat(255) }).success,
+    ).toBe(true);
+  });
+});

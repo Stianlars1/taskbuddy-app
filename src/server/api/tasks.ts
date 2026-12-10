@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import type { TaskChanges } from "@/lib/task/edit";
 import { type Task, taskSchema } from "@/lib/task/schema";
 
 import { apiRequest } from "./client";
@@ -49,6 +50,34 @@ export function getTask(accessToken: string, taskId: number): Promise<Task> {
   return apiRequest({
     path: `/api/v2/tasks/${taskId}`,
     token: accessToken,
+    schema: taskSchema,
+  });
+}
+
+const changeKeys = ["title", "dueDate", "priority", "assigneeId"] as const;
+
+/**
+ * Changes the fields in `changes`, and gives the task as it then is. Only the
+ * keys that are there are sent: a key with `undefined` is left out, so it is
+ * not mistaken for one to remove. Another user's task gives `not_found`; a
+ * value the API does not take `validation`; a body over its limit `refused`
+ * (HTTP 413); a task another write holds `conflict` (TASK_BUSY), and nothing
+ * is changed.
+ */
+export function patchTask(
+  accessToken: string,
+  taskId: number,
+  changes: TaskChanges,
+): Promise<Task> {
+  const body: Record<string, unknown> = {};
+  for (const key of changeKeys) {
+    if (changes[key] !== undefined) body[key] = changes[key];
+  }
+  return apiRequest({
+    path: `/api/v2/tasks/${taskId}`,
+    method: "PATCH",
+    token: accessToken,
+    body,
     schema: taskSchema,
   });
 }

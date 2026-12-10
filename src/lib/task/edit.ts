@@ -1,0 +1,113 @@
+import { z } from "zod";
+
+import { type Priority, priorities } from "@/lib/board/schema";
+import { type CalendarDay, isCalendarDay } from "@/lib/date/calendar";
+
+import type { Task } from "./schema";
+
+// What the panel edits, shared by the form in the browser and the action that
+// saves it. Days stay "YYYY-MM-DD" text all the way to the API.
+
+/** The longest title the API takes, in code points. */
+export const maxTitleLength = 255;
+
+/**
+ * As the API takes a title: trimmed, 1 to 255 characters counted as code
+ * points (an emoji is one), no control characters (a tab or a line break
+ * pasted into the field included, and the line and paragraph separators
+ * U+2028 and U+2029), and no half of a surrogate pair.
+ */
+export const titleSchema = z
+  .string()
+  .trim()
+  .refine((title) => {
+    const length = Array.from(title).length;
+    return length >= 1 && length <= maxTitleLength;
+  })
+  .refine((title) => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(title))
+  // With the u flag, the range matches only a surrogate that has no partner.
+  .refine((title) => !/[\ud800-\udfff]/u.test(title));
+
+/**
+ * The first due date the API takes: before it, the old app's "no date"
+ * placeholder (1970-01-01) would read back as no date.
+ */
+export const firstDueDay: CalendarDay = "1970-01-02";
+
+export const dueDaySchema = z
+  .string()
+  .refine((day) => isCalendarDay(day) && day >= firstDueDay);
+
+/** The fields of a task the panel edits, as the task has them. */
+export type TaskValues = {
+  title: string;
+  dueDate: CalendarDay | null;
+  priority: Priority | null;
+  /** Today only the task's owner (the user) can be assigned. */
+  assigneeId: number | null;
+  statusId: number | null;
+};
+
+export function taskValuesOf(task: Task): TaskValues {
+  return {
+    title: task.title,
+    dueDate: task.dueDate,
+    priority: task.priority,
+    assigneeId: task.assignee?.id ?? null,
+    statusId: task.statusId,
+  };
+}
+
+/**
+ * A patch of a task: a field left out is left as it is, `null` removes the
+ * due date, the priority or the assignee.
+ */
+export type TaskChanges = {
+  title?: string;
+  dueDate?: CalendarDay | null;
+  priority?: Priority | null;
+  assigneeId?: number | null;
+};
+
+export const taskChangesSchema = z.strictObject({
+  title: titleSchema.optional(),
+  dueDate: dueDaySchema.nullable().optional(),
+  priority: z.enum(priorities).nullable().optional(),
+  assigneeId: z
+    .number()
+    .int()
+    .positive()
+    .max(Number.MAX_SAFE_INTEGER)
+    .nullable()
+    .optional(),
+});
+
+/**
+ * What differs between the task as saved and as edited: the patch, with only
+ * the fields that changed, and the status to move to when that changed. The
+ * title counts as changed only when it differs once trimmed.
+ */
+export function changesBetween(
+  saved: TaskValues,
+  edited: TaskValues,
+): { changes: TaskChanges; statusId?: number } {
+  const changes: TaskChanges = {};
+  const title = edited.title.trim();
+  if (title !== saved.title) changes.title = title;
+  if (edited.dueDate !== saved.dueDate) changes.dueDate = edited.dueDate;
+  if (edited.priority !== saved.priority) changes.priority = edited.priority;
+  if (edited.assigneeId !== saved.assigneeId) {
+    changes.assigneeId = edited.assigneeId;
+  }
+  const status =
+    edited.statusId !== null && edited.statusId !== saved.statusId
+      ? { statusId: edited.statusId }
+      : {};
+  return { changes, ...status };
+}
+
+/** True when nothing would be saved. */
+export function isUnchanged(saved: TaskValues, edited: TaskValues): boolean {
+  const { changes, statusId } = changesBetween(saved, edited);
+  return Object.keys(changes).length === 0 && statusId === undefined;
+}
