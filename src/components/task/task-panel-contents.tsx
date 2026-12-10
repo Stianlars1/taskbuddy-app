@@ -38,6 +38,14 @@ export async function TaskPanelContents({
   // The search (APP-6) links a task to its own board: on another, it is not here.
   if (!task || !task.boardIds.includes(board.id)) return <TaskNotFound />;
 
-  const text = task.content ? textForDisplay(task.content) : null;
-  return <TaskDetails task={taskView(task, board, { today, locale, text })} />;
+  let view: ReturnType<typeof taskView>;
+  try {
+    const text = task.content ? textForDisplay(task.content) : null;
+    view = taskView(task, board, { today, locale, text });
+  } catch (error) {
+    // A text the sanitiser cannot take: the panel says so, the board stays.
+    console.error("Showing a task failed.", error);
+    return <TaskFailed />;
+  }
+  return <TaskDetails task={view} />;
 }

@@ -9,6 +9,7 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useOptimistic,
   useRef,
@@ -94,8 +95,12 @@ export function TaskPanel({
   );
 
   function close() {
-    if (openedHere.current) {
-      openedHere.current = false;
+    const back = openedHere.current;
+    openedHere.current = false;
+    // Next adds the history entry when the server has answered, not at the
+    // click: until the address has the task, going back would leave the board.
+    // The open that is still on its way is replaced instead.
+    if (back && task !== null && task === shown) {
       setClosedTask(shown);
       router.back();
       return;
@@ -193,9 +198,21 @@ export function TaskPanelTitle({
   className?: string;
   children: ReactNode;
 }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // Shown in place of the placeholder while the panel has the focus: the
+    // panel's name has changed, which a screen reader does not read out. The
+    // title takes the focus, so it is read.
+    const element = title.current;
+    const panel = element?.closest('[role="dialog"]');
+    if (element && panel && document.activeElement === panel) element.focus();
+  }, []);
   return (
     <Dialog.Title
+      ref={title}
+      tabIndex={-1}
       className={cn(
+        "outline-none",
         "text-2xl/8 font-semibold tracking-[-0.015em] wrap-anywhere text-foreground max-md:text-[22px]/[30px]",
         className,
       )}

@@ -41,7 +41,12 @@ const task: Task = {
   createdAt: null,
   updatedAt: null,
 };
-const text = { html: "<p>x</p>", hasText: true, removedImages: 0 };
+const text = {
+  kind: "html",
+  html: "<p>x</p>",
+  hasText: true,
+  removedImages: 0,
+} as const;
 const on = { today: "2026-12-08", locale: "nb", text };
 
 describe("taskView", () => {

@@ -105,7 +105,6 @@
       "body": "Try again in a moment.",
       "retry": "Try again"
     },
-    "where": "{board} / {status}",
     "unknownStatus": "Unknown status",
     "props": {
       "status": "Status",
@@ -127,7 +126,9 @@
     "description": {
       "heading": "Description",
       "empty": "No description.",
-      "imagesRemoved": "{count, plural, one {# image} other {# images}} in the text {count, plural, one {is} other {are}} not shown: the app no longer shows images."
+      "imagesRemoved": "{count, plural, one {# image} other {# images}} in the text {count, plural, one {is} other {are}} not shown: the app no longer shows images.",
+      "tooLong": "The text is too long to show here.",
+      "tooDeep": "The text is built in a way the app cannot show."
     },
     "checklist": {
       "heading": "Checklist",

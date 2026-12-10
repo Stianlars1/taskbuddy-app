@@ -32,6 +32,8 @@ type Account = {
   boards: StubBoard[];
   /** How many of the next tasks made are refused with 409 BOARD_CHANGED. */
   heldCreates: number;
+  /** While true, reading one task (GET /api/v2/tasks/{id}) fails with 500. */
+  taskReadFails: boolean;
 };
 
 type StubCard = {
@@ -383,6 +385,7 @@ async function answer(
     const account = caller(request);
     if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
     if (account.away) return void response.destroy();
+    if (account.taskReadFails) return fail(response, 500, "INTERNAL_ERROR");
     const taskId = /^[1-9]\d*$/.test(taskPath[1]) ? Number(taskPath[1]) : 0;
     for (const board of account.boards) {
       for (const [statusId, cards] of board.columns) {
@@ -525,6 +528,9 @@ async function answer(
     if (typeof body.heldCreates === "number") {
       account.heldCreates = body.heldCreates;
     }
+    if (typeof body.taskReadFails === "boolean") {
+      account.taskReadFails = body.taskReadFails;
+    }
     return json(response, 200, { refreshes: account.refreshes });
   }
 
@@ -619,6 +625,7 @@ async function answer(
       away: false,
       late: 0,
       heldCreates: 0,
+      taskReadFails: false,
       // The API makes one on sign-up. Not for an address that starts with
       // "boardless", for a test of a user without boards.
       boards: email.startsWith("boardless-") ? [] : [newBoard("Default", true)],

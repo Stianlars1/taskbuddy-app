@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   addBoard,
   existingAccount,
+  inStub,
   signIn,
   type StubBoardAnswer,
   type StubCardInput,
@@ -88,8 +89,11 @@ test.describe("The task panel", () => {
     const dialog = panel(page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAccessibleName(frontPage.title);
-    await expect(dialog).toBeFocused();
-    await expect(dialog.getByText("Launch/In progress")).toBeVisible();
+    // The title replaced the placeholder, and took the focus so it is read out.
+    await expect(
+      dialog.getByRole("heading", { level: 2, name: frontPage.title }),
+    ).toBeFocused();
+    await expect(dialog.getByText("Launch / In progress")).toBeVisible();
 
     const props = dialog.locator("dl");
     await expect(props.locator("dt")).toHaveText([
@@ -240,6 +244,103 @@ test.describe("The task panel", () => {
     await expect(page).toHaveURL("/en");
   });
 
+  test("closed before the server has answered, stays on the board", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", cards);
+    await openBoard(page, account, board);
+
+    // The server's answer for the panel is held: Next adds the history entry
+    // for the task only once it has that answer.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const forPanel = (url: URL, headers: Record<string, string>) =>
+      url.searchParams.has("task") && headers.rsc === "1";
+    await page.route(
+      (url) => url.searchParams.has("task"),
+      async (route) => {
+        if (
+          forPanel(new URL(route.request().url()), route.request().headers())
+        ) {
+          await held;
+        }
+        await route.continue();
+      },
+    );
+    const answered = page.waitForResponse((response) =>
+      forPanel(new URL(response.url()), response.request().headers()),
+    );
+
+    await card(page, frontPage.title).click();
+    await expect(panel(page)).toHaveAccessibleName("Loading the task …");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(page).toHaveURL(`/en/boards/${board.id}`);
+
+    // The answer that comes after does not open it again.
+    release();
+    await answered;
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(resolve)),
+    );
+    await expect(panel(page)).toBeHidden();
+    await expect(page).toHaveURL(`/en/boards/${board.id}`);
+    await expect(card(page, frontPage.title)).toBeVisible();
+    // Nothing was added to the history: Back leaves the board.
+    await page.goBack();
+    await expect(page).toHaveURL("/en");
+  });
+
+  test("says so in the panel when the task cannot be read", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", cards);
+    await openBoard(page, account, board);
+    await inStub(request, account, { taskReadFails: true });
+
+    await card(page, frontPage.title).click();
+    await expect(panel(page)).toHaveAccessibleName(
+      "The task could not be loaded",
+    );
+    await expect(panel(page).getByRole("alert")).toContainText(
+      "Try again in a moment.",
+    );
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    // The board is still there.
+    await expect(card(page, frontPage.title)).toBeVisible();
+  });
+
+  test("does not open a card dragged with the mouse", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", cards);
+    await openBoard(page, account, board);
+
+    const from = (await card(page, "Write the press release").boundingBox())!;
+    const to = (await page
+      .getByRole("region", { name: "Pending" })
+      .boundingBox())!;
+    await page.mouse.move(from.x + 20, from.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 30, from.y + 30, { steps: 4 });
+    await page.mouse.move(to.x + to.width / 2, to.y + 120, { steps: 12 });
+    await page.mouse.up();
+    await expect(
+      page
+        .getByRole("region", { name: "Pending" })
+        .getByRole("button", { name: "Write the press release", exact: true }),
+    ).toBeVisible();
+    await expect(panel(page)).toBeHidden();
+    await expect(page).toHaveURL(`/en/boards/${board.id}`);
+  });
+
   test("says when there is no such task here", async ({ page, request }) => {
     const account = await existingAccount(request);
     const board = await addBoard(request, account, "Launch", cards);
@@ -292,7 +393,7 @@ test.describe("The task panel on a phone", () => {
       })
       .toEqual([0, 40, 390, 804]);
     // The status is in the head; the board's name is not.
-    await expect(dialog.getByText("Launch/In progress")).toBeHidden();
+    await expect(dialog.getByText("Launch / In progress")).toBeHidden();
     await expect(dialog.locator("dl dt")).toHaveText([
       "Status",
       "Priority",

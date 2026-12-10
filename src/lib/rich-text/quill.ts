@@ -1,4 +1,10 @@
-import { type ChildNode, type Document, Element } from "domhandler";
+import {
+  type ChildNode,
+  type Document,
+  Element,
+  hasChildren,
+  type ParentNode,
+} from "domhandler";
 import { DomUtils } from "htmlparser2";
 
 // The old app's editor (Quill 2) stores its own HTML, not the HTML a reader
@@ -50,23 +56,38 @@ function isQuillList(node: ChildNode): node is Element {
   );
 }
 
+/** Gives `parent` these children, and each child its place among them. */
+function setChildren(parent: ParentNode, children: ChildNode[]): void {
+  parent.children = children;
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    child.parent = parent;
+    child.prev = children[i - 1] ?? null;
+    child.next = children[i + 1] ?? null;
+  }
+}
+
 /**
  * The lists that `list` holds, as HTML writes them: one <ul> or <ol> per run of
  * items of one kind, and an item that is deeper than the one before it in a
  * list inside that one. A jump of more than one level is one level, and an
  * item that comes back to a level between two is on the deeper one.
+ *
+ * Children are pushed onto arrays, not moved one by one with DomUtils (each
+ * such move searches the parent's children): `tidy` sets every parent's
+ * children, and their links, when it reaches that parent.
  */
 function regroup(list: Element): Element[] {
   const roots: Element[] = [];
   const open: { list: Element; type: ListType; indent: number }[] = [];
   let lastItem: Element | null = null;
 
-  for (const child of [...list.children]) {
+  for (const child of list.children) {
     if (!isItem(child)) {
       // Only items belong in a list. Anything else that has text is kept, in
       // the item before it.
       const text = DomUtils.textContent(child).trim();
-      if (text && lastItem) DomUtils.appendChild(lastItem, child);
+      if (text && lastItem) lastItem.children.push(child);
       continue;
     }
     const type = typeOf(child, list);
@@ -87,37 +108,62 @@ function regroup(list: Element): Element[] {
     let level = open.at(-1);
     if (!level || level.indent < indent) {
       const fresh = new Element(type === "ordered" ? "ol" : "ul", {});
-      // The parent item of a deeper list is the last item of the list above.
-      const parentItem = level ? level.list.children.findLast(isItem) : null;
-      if (parentItem) DomUtils.appendChild(parentItem, fresh);
+      // The parent item of a deeper list is the last item of the list above:
+      // only items are pushed onto a list made here.
+      const parentItem = level?.list.children.at(-1);
+      if (parentItem) (parentItem as Element).children.push(fresh);
       else roots.push(fresh);
       level = { list: fresh, type, indent };
       open.push(level);
     }
+    // What made it a Quill item is spent: the lists made here are not Quill's.
     delete child.attribs["data-list"];
-    DomUtils.appendChild(level.list, child);
+    delete child.attribs.class;
+    level.list.children.push(child);
     lastItem = child;
   }
   return roots;
 }
 
+const isMarker = (node: ChildNode): boolean =>
+  node instanceof Element &&
+  node.name === "span" &&
+  /(?:^|\s)ql-ui(?:\s|$)/.test(node.attribs.class ?? "");
+
+const isImage = (node: ChildNode): boolean =>
+  node instanceof Element && node.name === "img";
+
 /**
  * Rewrites, in place, what Quill 2 wrote into HTML a reader (and an editor
  * such as Tiptap) reads as meant: real bullet and numbered lists, nested, and
  * without Quill's own markers (`span.ql-ui`). Lists that are already ordinary
- * HTML are left alone.
+ * HTML are left alone. Images are taken out too; the number is returned.
+ *
+ * One pass, without recursion, that visits each node a bounded number of
+ * times: the text can be long. (`textContent` in `regroup` is recursive: the
+ * caller bounds the depth.)
  */
-export function normaliseQuill(document: Document): void {
-  for (const marker of DomUtils.findAll(
-    (element) =>
-      element.name === "span" &&
-      /(?:^|\s)ql-ui(?:\s|$)/.test(element.attribs.class ?? ""),
-    document.children,
-  )) {
-    DomUtils.removeElement(marker);
+export function tidy(document: Document): number {
+  let images = 0;
+  const waiting: ParentNode[] = [document];
+  for (let node = waiting.pop(); node; node = waiting.pop()) {
+    const children: ChildNode[] = [];
+    for (const child of node.children) {
+      if (isMarker(child)) continue;
+      if (isImage(child)) {
+        images += 1;
+        continue;
+      }
+      if (isQuillList(child)) {
+        for (const root of regroup(child)) children.push(root);
+      } else {
+        children.push(child);
+      }
+    }
+    setChildren(node, children);
+    for (const child of children) {
+      if (hasChildren(child)) waiting.push(child);
+    }
   }
-  for (const list of DomUtils.findAll(isQuillList, document.children)) {
-    for (const root of regroup(list)) DomUtils.prepend(list, root);
-    DomUtils.removeElement(list);
-  }
+  return images;
 }

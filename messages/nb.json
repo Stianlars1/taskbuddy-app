@@ -105,7 +105,6 @@
       "body": "Prøv igjen om litt.",
       "retry": "Prøv igjen"
     },
-    "where": "{board} / {status}",
     "unknownStatus": "Ukjent status",
     "props": {
       "status": "Status",
@@ -127,7 +126,9 @@
     "description": {
       "heading": "Beskrivelse",
       "empty": "Ingen beskrivelse.",
-      "imagesRemoved": "{count, plural, one {# bilde} other {# bilder}} i teksten vises ikke: appen viser ikke lenger bilder."
+      "imagesRemoved": "{count, plural, one {# bilde} other {# bilder}} i teksten vises ikke: appen viser ikke lenger bilder.",
+      "tooLong": "Teksten er for lang til å vises her.",
+      "tooDeep": "Teksten er bygd opp på en måte appen ikke kan vise."
     },
     "checklist": {
       "heading": "Sjekkliste",

@@ -14,6 +14,7 @@ import { laneViews } from "@/lib/board/view";
 import { todayIn } from "@/lib/date/calendar";
 import { taskInAddress, taskParam } from "@/lib/task/url";
 import { getMyBoard } from "@/server/boards/my-boards";
+import { getMyTask } from "@/server/tasks/my-tasks";
 
 // The id is only known on request: everything that reads it waits behind the
 // <Suspense>, and the shell around it is made at build time. `?task=` names the
@@ -40,6 +41,9 @@ async function Board({
   boardId: string;
   task: string | null;
 }) {
+  // The panel's task is read beside the board, not after it (the read is
+  // cached: the panel's contents await this one). A failure is the panel's.
+  if (task !== null) getMyTask(task).catch(() => {});
   const board = await getMyBoard(boardId);
   const [t, tPanel, locale, messages] = await Promise.all([
     getTranslations("Board"),

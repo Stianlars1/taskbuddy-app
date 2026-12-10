@@ -23,8 +23,13 @@ export const attachmentSchema = z.object({
   id: idSchema,
   fileName: z.string(),
   mimeType: z.string(),
-  /** In bytes, as the old app recorded it at the upload; null when it did not. */
-  size: count.nullable(),
+  /** In bytes, as the old app recorded it at the upload; null when it did not
+   * (or recorded a size below zero: a file is not refused for its size). */
+  size: z
+    .number()
+    .int()
+    .nullable()
+    .transform((size) => (size !== null && size < 0 ? null : size)),
 });
 
 export const taskSchema = z.object({

@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { textForDisplay } from "./display";
 
 const ui = '<span class="ql-ui" contenteditable="false"></span>';
-const html = (source: string) => textForDisplay(source).html;
+function html(source: string): string {
+  const text = textForDisplay(source);
+  if (text.kind !== "html") throw new Error(`Not shown: ${text.kind}`);
+  return text.html;
+}
 
 describe("textForDisplay: what Quill 2 wrote", () => {
   it("shows a bullet list as a bullet list", () => {
@@ -112,6 +116,12 @@ describe("textForDisplay: links", () => {
     );
   });
 
+  it("keeps a scheme written in capitals", () => {
+    expect(html('<a href=" HTTPS://example.com/x">h</a>')).toContain(
+      'href=" HTTPS://example.com/x"',
+    );
+  });
+
   it("keeps mailto and http", () => {
     expect(html('<a href="mailto:a@example.com">m</a>')).toContain(
       'href="mailto:a@example.com"',
@@ -132,6 +142,15 @@ describe("textForDisplay: links", () => {
     "vbscript:msgbox(1)",
     "//evil.example/x",
     "file:///etc/passwd",
+    // An address without a scheme leads into this app.
+    "/api/v2/tasks/1",
+    "?task=1",
+    "#main",
+    "/%2e%2e/%2e%2e/x",
+    "tasks/1",
+    "&#x0;javascript:alert(1)",
+    "&#x0;https://example.com",
+    "",
   ])("drops the address %j and keeps the text", (href) => {
     expect(html(`<p><a href="${href}">klikk</a></p>`)).toBe(
       '<p><a rel="noopener noreferrer nofollow" target="_blank">klikk</a></p>',
@@ -216,6 +235,7 @@ describe("textForDisplay: images", () => {
         '<p>Før<img src="data:image/png;base64,iVBORw0KGgo="> etter</p><p><img src="https://example.com/x.png" onerror="alert(1)"></p>',
       ),
     ).toEqual({
+      kind: "html",
       html: "<p>Før etter</p><p></p>",
       hasText: true,
       removedImages: 2,
@@ -227,11 +247,17 @@ describe("textForDisplay: images", () => {
       textForDisplay(
         '<p><a href="https://example.com"><img src="x.png"></a>tekst</p>',
       ),
-    ).toEqual({ html: "<p>tekst</p>", hasText: true, removedImages: 1 });
+    ).toEqual({
+      kind: "html",
+      html: "<p>tekst</p>",
+      hasText: true,
+      removedImages: 1,
+    });
   });
 
   it("says there is nothing to read when only images were there", () => {
     expect(textForDisplay('<p><img src="x.png"></p>')).toEqual({
+      kind: "html",
       html: "<p></p>",
       hasText: false,
       removedImages: 1,
@@ -243,12 +269,15 @@ describe("textForDisplay: empty texts", () => {
   it.each(["", "<p><br></p>", "<p> </p><p>&nbsp;</p>", "<script>x</script>"])(
     "has no text in %j",
     (source) => {
-      expect(textForDisplay(source).hasText).toBe(false);
+      expect(textForDisplay(source)).toEqual(
+        expect.objectContaining({ kind: "html", hasText: false }),
+      );
     },
   );
 
   it("has text in plain text that is not HTML", () => {
     expect(textForDisplay("Bare tekst")).toEqual({
+      kind: "html",
       html: "Bare tekst",
       hasText: true,
       removedImages: 0,

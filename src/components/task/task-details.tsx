@@ -6,6 +6,7 @@ import {
   CircleAlert,
   CircleDot,
   FileIcon,
+  FileWarning,
   ImageIcon,
   ImageOff,
   ListChecks,
@@ -234,19 +235,31 @@ function Section({
 
 function Description({ task }: { task: TaskView }) {
   const t = useTranslations("TaskPanel.description");
-  const hasText = task.description !== null || task.text?.hasText;
+  const { text } = task;
+  const html = text?.kind === "html" && text.hasText ? text.html : null;
+  const notShown = text !== null && text.kind !== "html";
+  const hasText = task.description !== null || html !== null || notShown;
   return (
     <Section heading={t("heading")}>
       <div data-task-text="" className="rich-text">
         {task.description !== null && (
           <p className="whitespace-pre-wrap">{task.description}</p>
         )}
-        {task.text?.hasText && (
+        {html !== null && (
           // Sanitised on the server (src/lib/rich-text/display.ts).
-          <div dangerouslySetInnerHTML={{ __html: task.text.html }} />
+          <div dangerouslySetInnerHTML={{ __html: html }} />
         )}
         {!hasText && <p className="text-muted-foreground">{t("empty")}</p>}
       </div>
+      {notShown && (
+        <p
+          data-task-text-not-shown=""
+          className="flex items-start gap-2 text-sm text-muted-foreground"
+        >
+          <FileWarning aria-hidden="true" className="mt-0.5 size-4 flex-none" />
+          {t(text.kind)}
+        </p>
+      )}
       {task.text && task.text.removedImages > 0 && (
         <p className="flex items-start gap-2 text-xs text-muted-foreground">
           <ImageOff aria-hidden="true" className="mt-px size-3.5 flex-none" />
@@ -389,10 +402,7 @@ export function TaskDetails({ task }: { task: TaskView }) {
     <>
       <TaskPanelHead>
         <p className="truncate text-sm text-muted-foreground max-md:hidden">
-          {task.boardName}
-          <span aria-hidden="true" className="mx-1.5 text-border-strong">
-            /
-          </span>
+          {task.boardName} <span className="mx-0.5 text-border-strong">/</span>{" "}
           {status}
         </p>
         <span className="md:hidden">
