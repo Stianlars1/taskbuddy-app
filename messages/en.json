@@ -145,6 +145,36 @@
       "unknownSize": "Size unknown"
     }
   },
+  "SearchPalette": {
+    "button": "Search tasks",
+    "title": "Search",
+    "placeholder": "Search tasks …",
+    "inputLabel": "Search tasks",
+    "results": "Results",
+    "close": "Close search",
+    "tasks": "Tasks",
+    "actions": "Actions",
+    "themeLight": "Switch to light theme",
+    "themeDark": "Switch to dark theme",
+    "hint": "Search titles, descriptions and tags on all your boards.",
+    "searching": "Searching …",
+    "found": "{count, plural, one {# result} other {# results}}",
+    "none": "No results for “{query}”.",
+    "busy": "Search is busy right now. Try again in a moment.",
+    "unavailable": "The search took too long and was stopped. Try searching for something else.",
+    "failed": "Search is not working right now. Try again in a moment.",
+    "retry": "Try again",
+    "signedOut": "You are signed out.",
+    "signIn": "Sign in again",
+    "noBoard": "Not on any board",
+    "moreTags": "{count, plural, one {# more tag} other {# more tags}}",
+    "footer": {
+      "select": "select",
+      "open": "open",
+      "close": "close",
+      "scope": "Searches titles, descriptions and tags"
+    }
+  },
   "Shell": {
     "skipToContent": "Skip to content",
     "navigation": "Pages",

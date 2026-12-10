@@ -1,0 +1,406 @@
+"use client";
+
+import { Moon, SearchIcon, Sun, XIcon } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useTheme } from "next-themes";
+import { Dialog } from "radix-ui";
+import {
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  Kbd,
+} from "@/components/ui/command";
+import { Spinner } from "@/components/ui/spinner";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { isTextEntry } from "@/lib/keyboard";
+import {
+  type SearchController,
+  type SearchState,
+  searchController,
+} from "@/lib/search/controller";
+import { boardInPath, queryOf } from "@/lib/search/query";
+import type { Hit } from "@/lib/search/schema";
+import { cn } from "@/lib/utils";
+
+import { askSearch } from "./ask";
+import { hitValue, SearchHit } from "./search-hit";
+
+// The search palette (Cmd/Ctrl+K): the user's tasks on every board, found by
+// the API. The browser asks the app's own route, which asks the API with the
+// session's token; the token never reaches the browser.
+
+const themeValue = "action-theme";
+
+/** Cmd+K or Ctrl+K, without Shift or Alt (which mean other things). */
+function isPaletteKey(event: KeyboardEvent): boolean {
+  return (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "k"
+  );
+}
+
+const noSubscription = () => () => {};
+const isApple = () =>
+  /Mac|iPhone|iPad|iPod/.test(
+    (navigator as Navigator & { userAgentData?: { platform?: string } })
+      .userAgentData?.platform || navigator.userAgent,
+  );
+
+/**
+ * ⌘ K on Apple's systems, Ctrl K elsewhere. Known in the browser only: the
+ * server renders neither, and nothing differs at hydration.
+ */
+function ShortcutHint() {
+  const apple = useSyncExternalStore(noSubscription, isApple, () => null);
+  if (apple === null) return null;
+  return (
+    <span aria-hidden="true" className="ml-auto hidden gap-1 md:inline-flex">
+      <Kbd>{apple ? "⌘" : "Ctrl"}</Kbd>
+      <Kbd>K</Kbd>
+    </span>
+  );
+}
+
+/**
+ * The shell's search button and the palette it opens. Cmd/Ctrl+K opens it
+ * from anywhere but a text field (where the key is the field's own), and
+ * closes it from its own field.
+ */
+export function SearchPalette() {
+  const t = useTranslations("SearchPalette");
+  const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Closed to open a task: the focus is the panel's, not the button's.
+  const leaving = useRef(false);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!isPaletteKey(event)) return;
+      const own =
+        inputRef.current !== null && event.target === inputRef.current;
+      if (!own && isTextEntry(event.target)) return;
+      event.preventDefault();
+      setOpen((now) => !now);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          aria-keyshortcuts="Meta+K Control+K"
+          className="h-9 gap-2 bg-surface px-2.5 font-normal text-muted-foreground hover:bg-surface-2 md:w-[340px] md:justify-start"
+        >
+          <SearchIcon aria-hidden="true" />
+          <span className="max-md:sr-only">{t("button")}</span>
+          <ShortcutHint />
+        </Button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            inputRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (!leaving.current) return;
+            leaving.current = false;
+            event.preventDefault();
+          }}
+          className={cn(
+            "fixed top-[12dvh] left-1/2 z-50 flex w-[640px] max-w-[calc(100%-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-lift outline-none",
+            "duration-200 ease-(--ease-drawer) motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-98 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-98",
+            "max-md:top-2 max-md:max-w-[calc(100%-16px)]",
+          )}
+        >
+          <Dialog.Title className="sr-only">{t("title")}</Dialog.Title>
+          <PaletteBody
+            inputRef={inputRef}
+            onClose={() => setOpen(false)}
+            onLeave={() => {
+              leaving.current = true;
+              setOpen(false);
+            }}
+          />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** The hits the palette shows in a state: while it asks, the ones before. */
+const hitsOf = (state: SearchState): Hit[] | null =>
+  state.kind === "found" || state.kind === "loading" ? state.hits : null;
+
+/** The first row that can be opened: what Enter opens. */
+function firstValue(hits: Hit[] | null, actions: string[]): string {
+  const hit = hits?.find(({ boards }) => boards.length > 0);
+  return hit ? hitValue(hit) : (actions[0] ?? "");
+}
+
+/** Made when the palette opens, and gone when it closes. */
+function PaletteBody({
+  inputRef,
+  onClose,
+  onLeave,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  onClose: () => void;
+  onLeave: () => void;
+}) {
+  const t = useTranslations("SearchPalette");
+  const locale = useLocale();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { resolvedTheme, setTheme } = useTheme();
+  const [text, setText] = useState("");
+  const [state, setState] = useState<SearchState>({ kind: "idle" });
+  const controller = useRef<SearchController | null>(null);
+
+  useEffect(() => {
+    const made = searchController({
+      ask: (query, signal) => askSearch(locale, query, signal),
+      show: setState,
+    });
+    controller.current = made;
+    return () => made.stop();
+  }, [locale]);
+
+  const hits = hitsOf(state);
+  const query = "query" in state ? state.query : "";
+  const loading = state.kind === "loading";
+  const currentBoard = boardInPath(pathname);
+
+  const dark = resolvedTheme === "dark";
+  const themeLabel = dark ? t("themeLight") : t("themeDark");
+  const typed = queryOf(text);
+  const showTheme =
+    typed === null || themeLabel.toLowerCase().includes(typed.toLowerCase());
+  const actions = showTheme ? [themeValue] : [];
+
+  // The first row is selected whenever new hits come.
+  const [selected, setSelected] = useState(() => firstValue(hits, actions));
+  const [selectedFor, setSelectedFor] = useState(hits);
+  if (selectedFor !== hits) {
+    setSelectedFor(hits);
+    setSelected(firstValue(hits, actions));
+  }
+  const values = [
+    ...(hits ?? []).filter(({ boards }) => boards.length > 0).map(hitValue),
+    ...actions,
+  ];
+  const value = values.includes(selected) ? selected : (values[0] ?? "");
+
+  function type(next: string) {
+    setText(next);
+    controller.current?.type(next);
+  }
+
+  function openTask(taskId: number, boardId: number) {
+    onLeave();
+    router.push(`/boards/${boardId}?task=${taskId}`, {
+      scroll: boardId !== currentBoard,
+    });
+  }
+
+  return (
+    <Command
+      shouldFilter={false}
+      loop
+      // cmdk names its field with this (a hidden <label>).
+      label={t("inputLabel")}
+      value={value}
+      onValueChange={setSelected}
+    >
+      <CommandInput
+        ref={inputRef}
+        value={text}
+        onValueChange={type}
+        placeholder={t("placeholder")}
+        maxLength={200}
+      >
+        {loading && (
+          <Spinner aria-hidden="true" className="text-muted-foreground" />
+        )}
+        <Dialog.Close asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7 flex-none text-muted-foreground hover:text-foreground max-md:size-10"
+          >
+            <XIcon aria-hidden="true" />
+            <span className="sr-only">{t("close")}</span>
+          </Button>
+        </Dialog.Close>
+      </CommandInput>
+
+      <Status state={state} onRetry={() => type(text)} />
+
+      <CommandList
+        label={t("results")}
+        className={cn(values.length === 0 && !hits?.length && "hidden")}
+      >
+        {hits && hits.length > 0 && (
+          <CommandGroup
+            heading={t("tasks")}
+            className={cn(loading && "opacity-60 transition-opacity")}
+          >
+            {hits.map((hit) => (
+              <SearchHit
+                key={hit.id}
+                hit={hit}
+                query={query}
+                currentBoard={currentBoard}
+                onOpen={openTask}
+              />
+            ))}
+          </CommandGroup>
+        )}
+        {showTheme && (
+          <CommandGroup heading={t("actions")}>
+            <CommandItem
+              value={themeValue}
+              onSelect={() => {
+                setTheme(dark ? "light" : "dark");
+                onClose();
+              }}
+            >
+              {dark ? (
+                <Sun
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground"
+                />
+              ) : (
+                <Moon
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground"
+                />
+              )}
+              {themeLabel}
+            </CommandItem>
+          </CommandGroup>
+        )}
+      </CommandList>
+
+      <div
+        aria-hidden="true"
+        className="flex h-11 flex-none items-center gap-4 border-t border-border bg-surface-2 px-4 text-xs text-muted-foreground max-md:hidden"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+          {t("footer.select")}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>↵</Kbd>
+          {t("footer.open")}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>esc</Kbd>
+          {t("footer.close")}
+        </span>
+        <span className="ml-auto">{t("footer.scope")}</span>
+      </div>
+    </Command>
+  );
+}
+
+/**
+ * What the palette says about the search, read out when it changes: a hint
+ * before anything is typed, the count of hits, no hits, or what went wrong.
+ */
+function Status({
+  state,
+  onRetry,
+}: {
+  state: SearchState;
+  onRetry: () => void;
+}) {
+  const t = useTranslations("SearchPalette");
+  let message: string | null = null;
+  let spoken: string | null = null;
+  let action: { label: string; run: () => void } | null = null;
+  switch (state.kind) {
+    case "idle":
+      message = t("hint");
+      break;
+    case "loading":
+      if (state.hits === null) message = t("searching");
+      break;
+    case "found":
+      spoken = t("found", { count: state.hits.length });
+      break;
+    case "none":
+      message = t("none", { query: state.query });
+      break;
+    case "busy":
+      message = t("busy");
+      action = { label: t("retry"), run: onRetry };
+      break;
+    case "unavailable":
+      message = t("unavailable");
+      break;
+    case "failed":
+      message = t("failed");
+      action = { label: t("retry"), run: onRetry };
+      break;
+    case "signedOut":
+      message = t("signedOut");
+      // The page asked again goes through the proxy, which sends it to sign-in.
+      action = { label: t("signIn"), run: () => window.location.reload() };
+      break;
+  }
+  const problem =
+    state.kind === "busy" ||
+    state.kind === "unavailable" ||
+    state.kind === "failed" ||
+    state.kind === "signedOut";
+
+  return (
+    <div
+      className={cn(
+        "flex flex-none items-center gap-3 px-4 text-sm",
+        (message || action) && "py-3",
+        problem ? "text-foreground" : "text-muted-foreground",
+      )}
+      data-state={state.kind}
+      data-testid="search-status"
+    >
+      <p role="status" aria-live="polite" className="min-w-0 flex-1">
+        {message}
+        {spoken && <span className="sr-only">{spoken}</span>}
+      </p>
+      {action && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="flex-none"
+          onClick={action.run}
+        >
+          {action.label}
+        </Button>
+      )}
+    </div>
+  );
+}

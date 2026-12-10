@@ -45,7 +45,8 @@ export async function existingAccount(
  * Asks the stub API how many times the account's session was refreshed. With
  * `away` it stops, or starts again, to answer whoever has the account's tokens.
  * With `late` it takes that many milliseconds to tell who the user is. With
- * `taskReadFails` reading one task fails (500), and the board does not.
+ * `taskReadFails` reading one task fails (500), and the board does not. The
+ * `search` knobs make the search busy, too slow, or late for one query.
  */
 export async function inStub(
   request: APIRequestContext,
@@ -55,6 +56,12 @@ export async function inStub(
     late?: number;
     heldCreates?: number;
     taskReadFails?: boolean;
+    /** How many of the next searches are refused with 429 SEARCH_BUSY. */
+    searchBusy?: number;
+    /** While true, every search is stopped with 503 SEARCH_UNAVAILABLE. */
+    searchUnavailable?: boolean;
+    /** A search for exactly `q` takes `ms` milliseconds; null for none. */
+    searchLate?: { q: string; ms: number } | null;
   } = {},
 ): Promise<{ refreshes: number }> {
   const response = await request.post(`${stubURL}/stub/account`, {

@@ -34,6 +34,12 @@ type Account = {
   heldCreates: number;
   /** While true, reading one task (GET /api/v2/tasks/{id}) fails with 500. */
   taskReadFails: boolean;
+  /** How many of the next searches are refused with 429 SEARCH_BUSY. */
+  searchBusy: number;
+  /** While true, a search is stopped with 503 SEARCH_UNAVAILABLE. */
+  searchUnavailable: boolean;
+  /** A search for exactly this query takes `ms` milliseconds to answer. */
+  searchLate: { q: string; ms: number } | null;
 };
 
 type StubCard = {
@@ -243,6 +249,82 @@ function taskOf(owner: Account, card: StubCard, statusId: number) {
   };
 }
 
+// Like the API's SearchQuery: q trimmed, 1 to 100 code points, no control
+// character, no lone surrogate; limit 1 to 50; nothing else, nothing twice.
+function searchQueryOf(url: URL): { q: string; limit: number } | null {
+  const names = [...url.searchParams.keys()];
+  if (names.some((name) => name !== "q" && name !== "limit")) return null;
+  const qs = url.searchParams.getAll("q");
+  const limits = url.searchParams.getAll("limit");
+  if (qs.length !== 1 || limits.length > 1) return null;
+  const q = qs[0].trim();
+  const length = Array.from(q).length;
+  if (length < 1 || length > 100) return null;
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(q)) return null;
+  if (/[\ud800-\udfff]/u.test(q)) return null;
+  if (limits.length === 0) return { q, limit: 20 };
+  if (!/^[1-9][0-9]{0,2}$/.test(limits[0])) return null;
+  const limit = Number(limits[0]);
+  return limit <= 50 ? { q, limit } : null;
+}
+
+/**
+ * Like the API's search (SearchV2Service): the caller's tasks whose title,
+ * description, rich text read as text, or a tag name holds `q`, ignoring
+ * case; never one in DELETED; title hits first. The API then puts the most
+ * recently changed first; the stub has no such time, and puts the newest
+ * (highest id) first instead.
+ */
+function searchHits(account: Account, q: string, limit: number) {
+  const needle = q.toLowerCase();
+  const holds = (text: string | null) =>
+    text !== null && text.toLowerCase().includes(needle);
+  const textOf = (content: string | null) =>
+    content === null
+      ? null
+      : content
+          .replace(/<[^>]*>/g, " ")
+          .replaceAll("&nbsp;", " ")
+          .replaceAll("&lt;", "<")
+          .replaceAll("&gt;", ">")
+          .replaceAll("&quot;", '"')
+          .replaceAll("&#39;", "'")
+          .replaceAll("&amp;", "&");
+  const found = new Map<number, { card: StubCard; statusId: number }>();
+  for (const board of account.boards) {
+    for (const [statusId, cards] of board.columns) {
+      if (statuses.get(statusId) === "DELETED") continue;
+      for (const card of cards) {
+        const hit =
+          holds(card.title) ||
+          holds(card.description) ||
+          holds(textOf(card.content)) ||
+          card.tags.some(({ name }) => holds(name));
+        if (hit) found.set(card.id, { card, statusId });
+      }
+    }
+  }
+  return [...found.values()]
+    .sort(
+      (a, b) =>
+        Number(holds(b.card.title)) - Number(holds(a.card.title)) ||
+        b.card.id - a.card.id,
+    )
+    .slice(0, limit)
+    .map(({ card, statusId }) => {
+      const task = taskOf(account, card, statusId);
+      return {
+        id: task.id,
+        title: task.title,
+        statusId: task.statusId,
+        boardIds: task.boardIds,
+        priority: task.priority,
+        dueDate: task.dueDate,
+        tags: task.tags,
+      };
+    });
+}
+
 /** The account a v2 call is made for, or the reason there is none. */
 function caller(request: IncomingMessage): Account | "unauthorized" {
   const token = request.headers.authorization?.replace(/^Bearer /, "");
@@ -319,6 +401,29 @@ async function answer(
       locale: "en",
       updatedAt: "2026-01-01T00:00:00Z",
     });
+  }
+
+  // Like the API (SearchV2Controller): the query is checked, then the gate
+  // (429 SEARCH_BUSY), then the search (503 SEARCH_UNAVAILABLE past its time).
+  const url = new URL(request.url ?? "/", "http://stub");
+  if (request.method === "GET" && url.pathname === "/api/v2/search") {
+    const account = caller(request);
+    if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
+    if (account.away) return void response.destroy();
+    const query = searchQueryOf(url);
+    if (!query) return fail(response, 400, "VALIDATION_FAILED");
+    if (account.searchBusy > 0) {
+      account.searchBusy -= 1;
+      return fail(response, 429, "SEARCH_BUSY");
+    }
+    if (account.searchUnavailable) {
+      return fail(response, 503, "SEARCH_UNAVAILABLE");
+    }
+    if (account.searchLate?.q === query.q) {
+      const { ms } = account.searchLate;
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
+    return json(response, 200, searchHits(account, query.q, query.limit));
   }
 
   const boardPath = /^\/api\/v2\/boards(?:\/(\d+))?$/.exec(request.url ?? "");
@@ -531,7 +636,38 @@ async function answer(
     if (typeof body.taskReadFails === "boolean") {
       account.taskReadFails = body.taskReadFails;
     }
+    if (typeof body.searchBusy === "number") {
+      account.searchBusy = body.searchBusy;
+    }
+    if (typeof body.searchUnavailable === "boolean") {
+      account.searchUnavailable = body.searchUnavailable;
+    }
+    if (body.searchLate === null || typeof body.searchLate === "object") {
+      const late = body.searchLate as { q?: unknown; ms?: unknown } | null;
+      account.searchLate =
+        late && typeof late.q === "string" && typeof late.ms === "number"
+          ? { q: late.q, ms: late.ms }
+          : null;
+    }
     return json(response, 200, { refreshes: account.refreshes });
+  }
+
+  // Not in the API. Puts a card on another of the account's boards too, in the
+  // same status, at the bottom, as the old app could: { email, cardId, boardId }.
+  if (route === "POST /stub/card/also-on") {
+    const account = accounts.get(String(body.email));
+    const board = account?.boards.find(({ id }) => id === body.boardId);
+    let found: { card: StubCard; statusId: number } | undefined;
+    for (const other of account?.boards ?? []) {
+      for (const [statusId, cards] of other.columns) {
+        const card = cards.find(({ id }) => id === body.cardId);
+        if (card) found = { card, statusId };
+      }
+    }
+    if (!account || !board || !found) return refuse(response);
+    board.columns.get(found.statusId)!.push(found.card);
+    board.version += 1;
+    return json(response, 200, boardOf(account, board));
   }
 
   // Not in the API, which has no way to make a board yet. Adds one, with cards
@@ -626,6 +762,9 @@ async function answer(
       late: 0,
       heldCreates: 0,
       taskReadFails: false,
+      searchBusy: 0,
+      searchUnavailable: false,
+      searchLate: null,
       // The API makes one on sign-up. Not for an address that starts with
       // "boardless", for a test of a user without boards.
       boards: email.startsWith("boardless-") ? [] : [newBoard("Default", true)],

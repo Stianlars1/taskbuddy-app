@@ -145,6 +145,36 @@
       "unknownSize": "Ukjent størrelse"
     }
   },
+  "SearchPalette": {
+    "button": "Søk etter oppgaver",
+    "title": "Søk",
+    "placeholder": "Søk etter oppgaver …",
+    "inputLabel": "Søk etter oppgaver",
+    "results": "Treff",
+    "close": "Lukk søket",
+    "tasks": "Oppgaver",
+    "actions": "Handlinger",
+    "themeLight": "Bytt til lyst tema",
+    "themeDark": "Bytt til mørkt tema",
+    "hint": "Søk i titler, beskrivelser og tagger på alle tavlene dine.",
+    "searching": "Søker …",
+    "found": "{count, plural, one {# treff} other {# treff}}",
+    "none": "Ingen treff på «{query}».",
+    "busy": "Søket er opptatt akkurat nå. Prøv igjen om litt.",
+    "unavailable": "Søket tok for lang tid og ble stoppet. Prøv å søke etter noe annet.",
+    "failed": "Søket virker ikke akkurat nå. Prøv igjen om litt.",
+    "retry": "Prøv igjen",
+    "signedOut": "Du er logget ut.",
+    "signIn": "Logg inn igjen",
+    "noBoard": "Ikke på noen tavle",
+    "moreTags": "{count, plural, one {# tagg til} other {# tagger til}}",
+    "footer": {
+      "select": "velg",
+      "open": "åpne",
+      "close": "lukk",
+      "scope": "Søker i titler, beskrivelser og tagger"
+    }
+  },
   "Shell": {
     "skipToContent": "Hopp til innholdet",
     "navigation": "Sider",
