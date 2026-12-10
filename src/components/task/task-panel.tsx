@@ -78,6 +78,13 @@ export function TaskPanel({
   }
 
   const open = shown !== null && shown !== closedTask;
+  // What the panel shows: the server's contents for the task in the address,
+  // or a placeholder while they are on their way. While it closes it keeps
+  // what it showed last, not a placeholder or nothing.
+  const loading = useMemo(() => <TaskPanelLoading label={t("loading")} />, [t]);
+  const body = shown === null ? null : shown === task ? contents : loading;
+  const [lastBody, setLastBody] = useState<ReactNode>(open ? body : null);
+  if (open && body !== lastBody) setLastBody(body);
 
   const openTask = useCallback(
     (taskId: number) => {
@@ -150,11 +157,7 @@ export function TaskPanel({
               aria-hidden="true"
               className="mx-auto mt-2 block h-[5px] w-10 flex-none rounded-[3px] bg-border-strong md:hidden"
             />
-            {shown === task ? (
-              contents
-            ) : (
-              <TaskPanelLoading label={t("loading")} />
-            )}
+            {open ? body : lastBody}
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

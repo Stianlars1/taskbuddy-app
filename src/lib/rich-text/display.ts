@@ -22,7 +22,8 @@ export const textLimit = 256 * 1024;
 export const sourceLimit = 16 * 1024 * 1024;
 
 /** Elements in elements: a real text goes a few levels deep. Parsing slows
- * with the square of the depth, and the steps after it are recursive. */
+ * with the square of the depth, and rendering the parsed text is recursive.
+ * (Regrouping Quill's lists can make it up to about nine times deeper.) */
 export const deepestNesting = 100;
 
 export type DisplayText =
@@ -56,8 +57,10 @@ const droppedWithText = [
   "math",
 ];
 
-/** The addresses a link may have. */
-const webAddress = /^(?:https?|mailto):/i;
+/** The addresses a link may have: a web address with its host, or mail.
+ * "https:/x" or "https:?x" would be read against this app's own address. (A
+ * browser reads "\\" as "/" in a web address.) */
+const webAddress = /^(?:https?:[\\/]{2}|mailto:)/i;
 
 // What the read view shows. The panel's title is an <h2> and its sections are
 // <h3>: the text's headings come below them.
@@ -116,8 +119,6 @@ const allowList: sanitizeHtml.IOptions = {
       },
     }),
   },
-  // A link with nothing left in it (an image that was taken out) goes too.
-  exclusiveFilter: (frame) => frame.tag === "a" && !frame.text.trim(),
 };
 
 const textOnly: sanitizeHtml.IOptions = {
@@ -126,29 +127,46 @@ const textOnly: sanitizeHtml.IOptions = {
   nonTextTags: droppedWithText,
 };
 
-type Scan = { text: string; images: number; tooDeep: boolean };
+type Scan = {
+  text: string;
+  images: number;
+  /** Why the pass stopped before the end, when it did. */
+  stopped: "tooLong" | "tooDeep" | null;
+};
 
 /**
  * `source` without its <img> tags, and how many there were, from one pass of
  * the parser that `parseDocument` uses: a tag is an image here exactly when it
- * is one there. The pass stops when elements are nested more than `deepest`
- * levels down: htmlparser2 keeps its open elements in an array it adds to at
- * the front, so its time grows with the square of the depth.
+ * is one there. Each image leaves an empty comment, so the text on either side
+ * of it does not run together into a tag.
+ *
+ * The pass stops when elements are nested more than `deepestNesting` levels
+ * down: htmlparser2 keeps its open elements in an array it adds to at the
+ * front, so its time grows with the square of the depth. It stops, too, after
+ * more parts (tags, attributes, texts, comments) than a text of `textLimit`
+ * characters can have: an old text can be megabytes, but of a few pictures,
+ * and the parts are what take the time.
  */
-function scan(source: string, deepest: number): Scan {
+function scan(source: string): Scan {
   const cuts: number[] = [];
   // The parser's open elements: it reports each one it adds and each one it
   // closes, also the ones it closes without a closing tag. (An image counts
   // for the moment between the two.)
   let depth = 0;
-  let tooDeep = false;
+  let parts = 0;
+  let stopped: Scan["stopped"] = null;
+  const stop = (why: NonNullable<Scan["stopped"]>) => {
+    stopped ??= why;
+    parser.pause();
+  };
+  const part = () => {
+    parts += 1;
+    if (parts > textLimit) stop("tooLong");
+  };
   const parser = new Parser({
     onopentagname() {
       depth += 1;
-      if (depth > deepest && !tooDeep) {
-        tooDeep = true;
-        parser.pause();
-      }
+      if (depth > deepestNesting) stop("tooDeep");
     },
     onclosetag() {
       depth -= 1;
@@ -156,11 +174,26 @@ function scan(source: string, deepest: number): Scan {
     onopentag(name) {
       if (name === "img") cuts.push(parser.startIndex, parser.endIndex);
     },
+    onattribute: part,
+    ontext: part,
+    oncomment: part,
+    oncdatastart: part,
+    onprocessinginstruction: part,
   });
+  // Every tag the tokenizer hands the parser is a part, also one the parser
+  // then ignores (a closing tag with nothing open to close, a second <form>):
+  // each costs it a search of its open elements.
+  for (const read of ["onopentagname", "onclosetag"] as const) {
+    const next = parser[read].bind(parser);
+    parser[read] = (start: number, end: number) => {
+      part();
+      next(start, end);
+    };
+  }
   parser.write(source);
-  if (tooDeep) return { text: source, images: 0, tooDeep };
+  if (stopped) return { text: source, images: 0, stopped };
   parser.end();
-  if (cuts.length === 0) return { text: source, images: 0, tooDeep };
+  if (cuts.length === 0) return { text: source, images: 0, stopped };
 
   const kept: string[] = [];
   let from = 0;
@@ -169,7 +202,7 @@ function scan(source: string, deepest: number): Scan {
     from = cuts[i + 1] + 1;
   }
   kept.push(source.slice(from));
-  return { text: kept.join(""), images: cuts.length / 2, tooDeep };
+  return { text: kept.join("<!---->"), images: cuts.length / 2, stopped };
 }
 
 /**
@@ -180,19 +213,20 @@ function scan(source: string, deepest: number): Scan {
  */
 export function textForDisplay(source: string): DisplayText {
   if (source.length > sourceLimit) return { kind: "tooLong", removedImages: 0 };
-  const { text, images, tooDeep } = scan(source, deepestNesting);
-  if (tooDeep) return { kind: "tooDeep", removedImages: 0 };
+  const { text, images, stopped } = scan(source);
+  if (stopped) return { kind: stopped, removedImages: 0 };
   if (text.length > textLimit)
     return { kind: "tooLong", removedImages: images };
   // An image is not an open element, so taking it out leaves the nesting as it
   // was; the text is short now, so that is checked, not assumed.
-  if (images > 0 && scan(text, deepestNesting).tooDeep) {
-    return { kind: "tooDeep", removedImages: images };
+  if (images > 0) {
+    const again = scan(text).stopped;
+    if (again) return { kind: again, removedImages: images };
   }
 
   const document = parseDocument(text);
   // Images the pass above did not see (none, as far as is known) go here.
-  const missed = tidy(document);
+  const missed = tidy(document, new Set(droppedWithText));
 
   const html = sanitizeHtml(render(document), allowList);
   const readable = sanitizeHtml(html, textOnly).replace(/&nbsp;|\s/g, "");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { textForDisplay, textLimit } from "./display";
+import { sourceLimit, textForDisplay, textLimit } from "./display";
 
 // The API stores what it is sent, and rows from the old app were never checked,
 // so this is the only guard between a task's text and the server's CPU. Each
@@ -60,6 +60,15 @@ describe("textForDisplay: texts at the limit take little time", () => {
       filled(`<ol><li data-list="bullet">`, textLimit),
     ],
     ["links in links", filled('<a href="https://e.x/">', textLimit)],
+    // Each empty link once made sanitize-html copy all it had written so far.
+    [
+      "empty links in escaped text",
+      filled("&amp;&amp;&amp;&amp;&amp;&amp;&amp;<a></a>", textLimit),
+    ],
+    [
+      "empty elements in math",
+      filled("<b></b>", textLimit, "<math><desc>", "</desc></math>"),
+    ],
     ["many attributes", filled(" a=1", textLimit, "<p", ">x</p>")],
     [
       "many different attributes",
@@ -85,16 +94,41 @@ describe("textForDisplay: texts at the limit take little time", () => {
 
   it("takes images out of an old text far above the limit, in little time", () => {
     // The old app kept pictures in the text itself, as data: addresses.
-    const picture = `<img src="data:image/png;base64,${"A".repeat(1_000_000)}">`;
-    const source = `<p>Før</p>${picture.repeat(6)}${filled("<img src=x>", 2_000_000)}<p>Etter</p>`;
+    const picture = `<img src="data:image/png;base64,${"A".repeat(2_000_000)}">`;
+    const text = filled("<p>Tekst</p>", 200_000);
+    const source = `${picture.repeat(7)}${text}<p>Etter</p>`;
+    expect(source.length).toBeLessThanOrEqual(sourceLimit);
     const { result, ms } = timed(source);
     expect(ms).toBeLessThan(budget);
     expect(result).toEqual({
       kind: "html",
-      html: "<p>Før</p><p>Etter</p>",
+      html: `${text}<p>Etter</p>`,
       hasText: true,
-      removedImages: 6 + Math.floor(2_000_000 / 11),
+      removedImages: 7,
     });
+  });
+});
+
+describe("textForDisplay: texts far above the limit take little time", () => {
+  const big = sourceLimit;
+  it.each<[string, string]>([
+    ["paragraphs", filled("<p>", big, "<i>".repeat(99))],
+    ["images", filled("<img>", big)],
+    ["closing tags", filled("</x>", big, "<i>".repeat(99))],
+    ["forms", filled("<form>", big, "<i>".repeat(98))],
+    ["closing paragraphs", filled("</p>", big)],
+    ["attributes", filled(" a=1", big, "<p", ">")],
+    ["comments", filled("<!---->", big)],
+    ["entities", filled("&amp;", big)],
+    ["entities in an attribute", filled("&amp;", big, '<p title="', '">')],
+    ["a long attribute", filled("A", big, "<p title=", ">")],
+    ["a long comment", filled("-", big, "<!--", "-->")],
+    ["plain text", filled("tekst ", big)],
+  ])("%s", (_name, source) => {
+    expect(source.length).toBeLessThanOrEqual(sourceLimit);
+    const { result, ms } = timed(source);
+    expect(result.kind).toBe("tooLong");
+    expect(ms).toBeLessThan(budget);
   });
 });
 

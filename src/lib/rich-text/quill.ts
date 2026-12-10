@@ -4,6 +4,7 @@ import {
   Element,
   hasChildren,
   type ParentNode,
+  Text,
 } from "domhandler";
 import { DomUtils } from "htmlparser2";
 
@@ -133,17 +134,37 @@ const isMarker = (node: ChildNode): boolean =>
 const isImage = (node: ChildNode): boolean =>
   node instanceof Element && node.name === "img";
 
+/** True when `node` holds text that is shown: not in an element of `dropped`,
+ * not only white space. Stops at the first such text. */
+function hasText(node: ChildNode, dropped: ReadonlySet<string>): boolean {
+  const waiting: ChildNode[] = [node];
+  for (let next = waiting.pop(); next; next = waiting.pop()) {
+    if (next instanceof Text) {
+      if (next.data.trim()) return true;
+    } else if (next instanceof Element && !dropped.has(next.name)) {
+      for (const child of next.children) waiting.push(child);
+    }
+  }
+  return false;
+}
+
 /**
  * Rewrites, in place, what Quill 2 wrote into HTML a reader (and an editor
  * such as Tiptap) reads as meant: real bullet and numbered lists, nested, and
  * without Quill's own markers (`span.ql-ui`). Lists that are already ordinary
- * HTML are left alone. Images are taken out too; the number is returned.
+ * HTML are left alone.
+ *
+ * Also takes out, so that the sanitiser after this has less to do: images (the
+ * number is returned), the elements named in `dropped` with all they hold
+ * (which the sanitiser would drop the same way), and links with no text left
+ * in them (an image that was taken out).
  *
  * One pass, without recursion, that visits each node a bounded number of
- * times: the text can be long. (`textContent` in `regroup` is recursive: the
- * caller bounds the depth.)
+ * times: the text can be long. (A link's text is looked for in what it holds,
+ * as deep as the caller lets a text go; `textContent` in `regroup` is
+ * recursive: the caller bounds the depth.)
  */
-export function tidy(document: Document): number {
+export function tidy(document: Document, dropped: ReadonlySet<string>): number {
   let images = 0;
   const waiting: ParentNode[] = [document];
   for (let node = waiting.pop(); node; node = waiting.pop()) {
@@ -153,6 +174,10 @@ export function tidy(document: Document): number {
       if (isImage(child)) {
         images += 1;
         continue;
+      }
+      if (child instanceof Element) {
+        if (dropped.has(child.name)) continue;
+        if (child.name === "a" && !hasText(child, dropped)) continue;
       }
       if (isQuillList(child)) {
         for (const root of regroup(child)) children.push(root);

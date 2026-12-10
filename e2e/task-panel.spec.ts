@@ -293,6 +293,20 @@ test.describe("The task panel", () => {
     await expect(page).toHaveURL("/en");
   });
 
+  test("stays open after a double click on a card", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", cards);
+    const id = idOf(board, frontPage.title);
+    await openBoard(page, account, board);
+
+    await card(page, frontPage.title).dblclick();
+    await expect(page).toHaveURL(`/en/boards/${board.id}?task=${id}`);
+    await expect(panel(page)).toHaveAccessibleName(frontPage.title);
+  });
+
   test("says so in the panel when the task cannot be read", async ({
     page,
     request,

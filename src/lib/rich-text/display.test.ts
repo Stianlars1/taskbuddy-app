@@ -122,6 +122,10 @@ describe("textForDisplay: links", () => {
     );
   });
 
+  it("keeps a web address written with backslashes, as a browser reads it", () => {
+    expect(html('<a href="https:\\\\example.com/x">h</a>')).toContain("href=");
+  });
+
   it("keeps mailto and http", () => {
     expect(html('<a href="mailto:a@example.com">m</a>')).toContain(
       'href="mailto:a@example.com"',
@@ -151,6 +155,12 @@ describe("textForDisplay: links", () => {
     "&#x0;javascript:alert(1)",
     "&#x0;https://example.com",
     "",
+    // A scheme without a host is read against this app's own address.
+    "https:?task=1",
+    "https:/api/v2/tasks/1",
+    "HTTPS:#main",
+    "http:/x",
+    "https:\t//example.com",
   ])("drops the address %j and keeps the text", (href) => {
     expect(html(`<p><a href="${href}">klikk</a></p>`)).toBe(
       '<p><a rel="noopener noreferrer nofollow" target="_blank">klikk</a></p>',
@@ -240,6 +250,22 @@ describe("textForDisplay: images", () => {
       hasText: true,
       removedImages: 2,
     });
+  });
+
+  it("drops a link with nothing to read in it", () => {
+    expect(
+      html(
+        '<p>a <a href="https://e.x/"> <script>x</script><span class="ql-ui"></span></a>b</p>',
+      ),
+    ).toBe("<p>a b</p>");
+  });
+
+  it("keeps a link whose text is further in", () => {
+    expect(
+      html('<a href="https://e.x/"><strong> <em>x</em></strong></a>'),
+    ).toBe(
+      '<a href="https://e.x/" rel="noopener noreferrer nofollow" target="_blank"><strong> <em>x</em></strong></a>',
+    );
   });
 
   it("drops a link that held only an image", () => {
