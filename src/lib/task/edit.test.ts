@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   changesBetween,
+  editedAfterSave,
   isUnchanged,
   taskChangesSchema,
   type TaskValues,
@@ -89,5 +90,32 @@ describe("taskChangesSchema", () => {
     expect(
       taskChangesSchema.safeParse({ title: "😀".repeat(255) }).success,
     ).toBe(true);
+  });
+});
+
+describe("editedAfterSave", () => {
+  const edited: TaskValues = {
+    ...saved,
+    title: "  Ny tittel ",
+    statusId: 9,
+  };
+  const now: TaskValues = { ...saved, title: "Ny tittel" };
+  const fromServer: Partial<TaskValues> = { ...now };
+
+  it("takes the server's values for what was saved, status included", () => {
+    expect(
+      editedAfterSave(edited, { ...now, statusId: 9 }, fromServer, true),
+    ).toEqual({ ...now, statusId: 9 });
+  });
+
+  it("keeps a status whose move was not saved, so it stays to save", () => {
+    // The patch answered with the task's old status (7): the edit (9) stays.
+    const next = editedAfterSave(edited, now, fromServer, false);
+    expect(next).toEqual({ ...now, statusId: 9 });
+    expect(changesBetween(now, next)).toEqual({ changes: {}, statusId: 9 });
+  });
+
+  it("leaves fields the server did not send as edited", () => {
+    expect(editedAfterSave(edited, now, {}, true)).toEqual(edited);
   });
 });

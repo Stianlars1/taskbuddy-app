@@ -58,6 +58,15 @@ async function patchesOf(
   return (await inStub(request, account)).patches;
 }
 
+/**
+ * Picks `name` in the menu that is open, and waits until the menu is gone: a
+ * menu still fading out is the top layer and takes the next Escape itself.
+ */
+async function pick(page: Page, name: string) {
+  await page.getByRole("menuitemradio", { name }).click();
+  await expect(page.getByRole("menu")).toBeHidden();
+}
+
 /** A day as the panel writes it in English: "Mar 29, 2026". */
 function fullDay(day: string): string {
   const [year, month, date] = day.split("-").map(Number);
@@ -223,13 +232,13 @@ test.describe("Editing a task", () => {
     await expect(save(page)).toBeDisabled();
 
     await form(page).getByRole("button", { name: "Priority: Low" }).click();
-    await page.getByRole("menuitemradio", { name: "High" }).click();
+    await pick(page, "High");
     await form(page)
       .getByRole("button", { name: "Assignee: Kari Nordmann" })
       .click();
-    await page.getByRole("menuitemradio", { name: "Nobody" }).click();
+    await pick(page, "Nobody");
     await form(page).getByRole("button", { name: "Status: Created" }).click();
-    await page.getByRole("menuitemradio", { name: "Done" }).click();
+    await pick(page, "Done");
     await save(page).click();
     await expect(form(page).getByText("Saved.")).toBeVisible();
     expect(await patchesOf(request, account)).toEqual([
@@ -251,9 +260,7 @@ test.describe("Editing a task", () => {
       `/en/boards/${board.id}?task=${idOf(board, "Plan the launch")}`,
     );
     await form(page).getByRole("button", { name: "Assignee: Nobody" }).click();
-    await page
-      .getByRole("menuitemradio", { name: "Kari Nordmann (you)" })
-      .click();
+    await pick(page, "Kari Nordmann (you)");
     await save(page).click();
     await expect(form(page).getByText("Saved.")).toBeVisible();
     expect((await patchesOf(request, account)).at(-1)).toEqual({
@@ -305,7 +312,7 @@ test.describe("Editing a task", () => {
     // Once: the board is read again and the move made on it.
     await inStub(request, account, { heldMoves: 1 });
     await form(page).getByRole("button", { name: "Status: Created" }).click();
-    await page.getByRole("menuitemradio", { name: "In progress" }).click();
+    await pick(page, "In progress");
     await save(page).click();
     await expect(form(page).getByText("Saved.")).toBeVisible();
     await expect(panel(page).getByText("Launch / In progress")).toBeVisible();
@@ -316,7 +323,7 @@ test.describe("Editing a task", () => {
     await form(page)
       .getByRole("button", { name: "Status: In progress" })
       .click();
-    await page.getByRole("menuitemradio", { name: "On hold" }).click();
+    await pick(page, "On hold");
     await save(page).click();
     await expect(form(page).getByRole("alert")).toContainText(
       "The other changes are saved. The status is not",

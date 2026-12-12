@@ -106,6 +106,35 @@ export function changesBetween(
   return { changes, ...status };
 }
 
+/** The fields of `TaskValues`, in the order the panel shows them. */
+export const taskFields = [
+  "title",
+  "dueDate",
+  "priority",
+  "assigneeId",
+  "statusId",
+] as const satisfies readonly (keyof TaskValues)[];
+
+/**
+ * The form's values after a save: the fields the server sent back (`saved`)
+ * take its value (`now`: a title trimmed, say), except the status when its
+ * move was not saved, which stays as edited so that it can be saved again.
+ */
+export function editedAfterSave(
+  edited: TaskValues,
+  now: TaskValues,
+  saved: Partial<TaskValues>,
+  statusSaved: boolean,
+): TaskValues {
+  const next = { ...edited };
+  for (const field of taskFields) {
+    if (!(field in saved)) continue;
+    if (field === "statusId" && !statusSaved) continue;
+    (next as Record<string, unknown>)[field] = now[field];
+  }
+  return next;
+}
+
 /** True when nothing would be saved. */
 export function isUnchanged(saved: TaskValues, edited: TaskValues): boolean {
   const { changes, statusId } = changesBetween(saved, edited);

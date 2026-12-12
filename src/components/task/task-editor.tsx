@@ -34,8 +34,10 @@ import { type CalendarDay, dueState, formatFullDay } from "@/lib/date/calendar";
 import { dayOfLocalDate, localDateOf } from "@/lib/date/local-date";
 import {
   changesBetween,
+  editedAfterSave,
   firstDueDay,
   isUnchanged,
+  taskFields,
   type TaskValues,
   titleSchema,
 } from "@/lib/task/edit";
@@ -76,14 +78,6 @@ const messageOf = {
   titleInvalid: "titleInvalid",
 } as const;
 
-const fields = [
-  "title",
-  "dueDate",
-  "priority",
-  "assigneeId",
-  "statusId",
-] as const satisfies readonly (keyof TaskValues)[];
-
 /**
  * The fields the user has not changed follow `next`, what the server now
  * says; the ones they changed keep their edit.
@@ -94,7 +88,7 @@ function follow(
   next: TaskValues,
 ): TaskValues {
   const result = { ...edited };
-  for (const field of fields) {
+  for (const field of taskFields) {
     if (edited[field] === base[field]) {
       (result as Record<string, unknown>)[field] = next[field];
     }
@@ -506,15 +500,14 @@ export function TaskEditor({
         // trimmed, say); a status that was not saved stays edited.
         const now = { ...base, ...result.saved };
         setBase(now);
-        setEdited((current) => {
-          const next = { ...current };
-          for (const field of fields) {
-            if (field in result.saved) {
-              (next as Record<string, unknown>)[field] = now[field];
-            }
-          }
-          return next;
-        });
+        setEdited((current) =>
+          editedAfterSave(
+            current,
+            now,
+            result.saved,
+            result.status === "saved",
+          ),
+        );
       }
       setMessage(messageFor(result));
       setSaved(result.status === "saved");
