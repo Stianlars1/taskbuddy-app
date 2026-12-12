@@ -136,7 +136,8 @@ export async function saveTaskAction(
       try {
         saved = taskValuesOf(await patchOnceMore(token, taskId, changes));
       } catch (error) {
-        if (!isApiError(error)) throw error;
+        // A token the API does not take goes on to withAccessToken: sign-in.
+        if (!isApiError(error) || error.kind === "unauthorized") throw error;
         // The error names the kind and the status, not the request or token.
         console.error("Saving a task failed.", error);
         if (error.kind === "not_found") {
@@ -155,7 +156,7 @@ export async function saveTaskAction(
       try {
         moved = await moveToLane(token, boardId, taskId, statusId);
       } catch (error) {
-        if (!isApiError(error)) throw error;
+        if (!isApiError(error) || error.kind === "unauthorized") throw error;
         console.error("Moving a task to another status failed.", error);
         moved = error.kind === "not_found" ? "notFound" : "failed";
       }

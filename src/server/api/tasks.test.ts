@@ -156,6 +156,16 @@ describe("patchTask", () => {
     });
   });
 
+  it.each([Number.NaN, -1, 0, 1.5, 1e21])(
+    "asks nothing for an id the address cannot hold: %s",
+    async (id) => {
+      await expect(
+        patchTask("token", id, { title: "Ny" }),
+      ).rejects.toMatchObject({ kind: "not_found" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("never sends a key it does not know", async () => {
     fetchMock.mockResolvedValue(Response.json(task));
     await patchTask("token", 40, {

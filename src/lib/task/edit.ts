@@ -85,7 +85,8 @@ export const taskChangesSchema = z.strictObject({
 /**
  * What differs between the task as saved and as edited: the patch, with only
  * the fields that changed, and the status to move to when that changed. The
- * title counts as changed only when it differs once trimmed.
+ * title counts as changed only when it differs once both are trimmed: a title
+ * the old app stored with a space at the end is not a change.
  */
 export function changesBetween(
   saved: TaskValues,
@@ -93,7 +94,7 @@ export function changesBetween(
 ): { changes: TaskChanges; statusId?: number } {
   const changes: TaskChanges = {};
   const title = edited.title.trim();
-  if (title !== saved.title) changes.title = title;
+  if (title !== saved.title.trim()) changes.title = title;
   if (edited.dueDate !== saved.dueDate) changes.dueDate = edited.dueDate;
   if (edited.priority !== saved.priority) changes.priority = edited.priority;
   if (edited.assigneeId !== saved.assigneeId) {
@@ -116,12 +117,15 @@ export const taskFields = [
 ] as const satisfies readonly (keyof TaskValues)[];
 
 /**
- * The form's values after a save: the fields the server sent back (`saved`)
- * take its value (`now`: a title trimmed, say), except the status when its
- * move was not saved, which stays as edited so that it can be saved again.
+ * The form's values after a save. `edited` is the form now, `sent` as it was
+ * when Save was pressed. A field the server sent back (`saved`) takes its
+ * value (`now`: a title trimmed, say), unless it was changed again while the
+ * save was on its way, or it is the status and its move was not saved: those
+ * stay as edited, so that they can be saved.
  */
 export function editedAfterSave(
   edited: TaskValues,
+  sent: TaskValues,
   now: TaskValues,
   saved: Partial<TaskValues>,
   statusSaved: boolean,
@@ -130,6 +134,7 @@ export function editedAfterSave(
   for (const field of taskFields) {
     if (!(field in saved)) continue;
     if (field === "statusId" && !statusSaved) continue;
+    if (edited[field] !== sent[field]) continue;
     (next as Record<string, unknown>)[field] = now[field];
   }
   return next;

@@ -168,8 +168,9 @@
         "rejected": "Endringene ble ikke godtatt. Ingenting ble lagret.",
         "notFound": "Oppgaven finnes ikke lenger.",
         "failed": "Oppgaven kunne ikke lagres. Prøv igjen.",
-        "statusChanged": "De andre endringene er lagret. Statusen er ikke det: tavla ble endret et annet sted. Prøv igjen.",
-        "statusFailed": "De andre endringene er lagret. Statusen kunne ikke endres; prøv igjen."
+        "statusChanged": "De andre endringene er lagret, men ikke statusen: tavla ble endret et annet sted. Prøv igjen.",
+        "statusFailed": "De andre endringene er lagret. Statusen kunne ikke endres; prøv igjen.",
+        "statusOnlyChanged": "Statusen ble ikke lagret: tavla ble endret et annet sted. Prøv igjen."
       },
       "discard": {
         "title": "Forkaste endringene?",

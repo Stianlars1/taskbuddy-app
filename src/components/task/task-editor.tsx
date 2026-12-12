@@ -10,6 +10,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, useId, useRef, useState, useTransition } from "react";
 import { enUS, nb } from "react-day-picker/locale";
 
@@ -75,6 +76,7 @@ const messageOf = {
   failed: "errors.failed",
   statusChanged: "errors.statusChanged",
   statusFailed: "errors.statusFailed",
+  statusOnlyChanged: "errors.statusOnlyChanged",
   titleInvalid: "titleInvalid",
 } as const;
 
@@ -308,7 +310,11 @@ function DueField({
   const due =
     dueDate === null
       ? null
-      : dueDate === task.values.dueDate && task.due
+      : // The server's day, unless the status edited to or from Done says
+        // otherwise about being late.
+        dueDate === task.values.dueDate &&
+          task.due &&
+          (task.due.state === "done") === done
         ? task.due
         : {
             day: dueDate,
@@ -430,6 +436,10 @@ function messageFor(result: SaveTaskResult): Message | null {
     case "saved":
       return null;
     case "statusNotSaved":
+      // Only the status was to be saved: there are no other changes to name.
+      if (Object.keys(result.saved).length === 0) {
+        return result.reason === "changed" ? "statusOnlyChanged" : "failed";
+      }
       return result.reason === "changed" ? "statusChanged" : "statusFailed";
     default:
       return result.status;
@@ -467,6 +477,7 @@ export function TaskEditor({
   const [saved, setSaved] = useState(false);
   const [saving, startSaving] = useTransition();
   const title = useRef<HTMLTextAreaElement>(null);
+  const messageId = useId();
 
   const dirty = !isUnchanged(base, edited);
   const { discardAndClose } = useUnsavedChanges(dirty);
@@ -479,34 +490,48 @@ export function TaskEditor({
 
   function save() {
     if (saving || !dirty) return;
-    if (!titleSchema.safeParse(edited.title).success) {
+    const { changes, statusId } = changesBetween(base, edited);
+    // Only a title that is changed is checked: one the old app stored (too
+    // long, say) does not stop the other fields from being saved.
+    if (
+      changes.title !== undefined &&
+      !titleSchema.safeParse(changes.title).success
+    ) {
       setMessage("titleInvalid");
       title.current?.focus();
       return;
     }
-    const { changes, statusId } = changesBetween(base, edited);
+    const sent = edited;
     startSaving(async () => {
-      const result = await saveTaskAction(
-        {
-          taskId: task.id,
-          boardId,
-          changes,
-          ...(statusId === undefined ? {} : { statusId }),
-        },
-        locale,
-      );
+      let result: SaveTaskResult;
+      try {
+        result = await saveTaskAction(
+          {
+            taskId: task.id,
+            boardId,
+            changes,
+            ...(statusId === undefined ? {} : { statusId }),
+          },
+          locale,
+        );
+      } catch (error) {
+        // A redirect (to sign-in) goes on. Anything else, such as no network
+        // or a server that no longer knows the action: not saved, as far as
+        // the form knows; sending the same again is safe.
+        unstable_rethrow(error);
+        console.error("Saving a task failed.", error);
+        result = { status: "failed" };
+      }
       if (result.status === "saved" || result.status === "statusNotSaved") {
         // What is saved now: those fields take the server's values (a title
-        // trimmed, say); a status that was not saved stays edited.
+        // trimmed, say); a field changed during the save, and a status that
+        // was not saved, stay edited.
         const now = { ...base, ...result.saved };
+        const saved = result.saved;
+        const statusSaved = result.status === "saved";
         setBase(now);
         setEdited((current) =>
-          editedAfterSave(
-            current,
-            now,
-            result.saved,
-            result.status === "saved",
-          ),
+          editedAfterSave(current, sent, now, saved, statusSaved),
         );
       }
       setMessage(messageFor(result));
@@ -547,6 +572,7 @@ export function TaskEditor({
           ref={title}
           aria-label={tEdit("title")}
           aria-invalid={message === "titleInvalid" || undefined}
+          aria-describedby={message === "titleInvalid" ? messageId : undefined}
           rows={1}
           value={edited.title}
           onChange={(event) =>
@@ -604,6 +630,7 @@ export function TaskEditor({
       <div className="flex flex-none flex-col gap-2 border-t border-border bg-surface px-5 py-3 max-md:px-4 max-md:pb-6">
         {message && (
           <p
+            id={messageId}
             role="alert"
             data-save-error={message}
             className="text-[13px] text-destructive"
@@ -639,7 +666,6 @@ export function TaskEditor({
           <Button
             type="submit"
             disabled={!dirty || saving}
-            aria-disabled={!dirty || saving}
             className="max-md:h-12 max-md:text-[15px]"
           >
             {saving && <Spinner aria-hidden="true" />}

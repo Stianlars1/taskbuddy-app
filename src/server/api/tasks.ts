@@ -6,6 +6,7 @@ import type { TaskChanges } from "@/lib/task/edit";
 import { type Task, taskSchema } from "@/lib/task/schema";
 
 import { apiRequest } from "./client";
+import { ApiError } from "./errors";
 
 export type NewTask = {
   boardId: number;
@@ -69,6 +70,10 @@ export function patchTask(
   taskId: number,
   changes: TaskChanges,
 ): Promise<Task> {
+  // Only an id the address can hold as it is: never `NaN` or `1e21`.
+  if (!Number.isSafeInteger(taskId) || taskId < 1) {
+    return Promise.reject(new ApiError("not_found"));
+  }
   const body: Record<string, unknown> = {};
   for (const key of changeKeys) {
     if (changes[key] !== undefined) body[key] = changes[key];

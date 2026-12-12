@@ -106,11 +106,16 @@ export function TaskPanel({
   const [closedTask, setClosedTask] = useState<string | null>(null);
   // The card the panel was opened from, to give the focus back to.
   const [cardTask, setCardTask] = useState(task);
+  // Asking whether to drop unsaved changes: the panel was about to close, or
+  // Back was pressed.
+  const [asking, setAsking] = useState<"close" | "back" | null>(null);
   const [addressTask, setAddressTask] = useState(task);
   if (addressTask !== task) {
-    // The address changed (Back, Forward, a link): it says what is open.
+    // The address changed (Back, Forward, a link): it says what is open, and
+    // a question about the task that was open has no answer to wait for.
     setAddressTask(task);
     setClosedTask(null);
+    setAsking(null);
     if (task !== null) setCardTask(task);
   }
 
@@ -126,7 +131,6 @@ export function TaskPanel({
   // Changes in the panel's form that are not saved, and why the panel asks
   // whether to drop them: it was about to close, or Back was pressed.
   const [dirty, setDirty] = useState(false);
-  const [asking, setAsking] = useState<"close" | "back" | null>(null);
   // Once there are changes, an entry with the same address is on top of the
   // history, so Back stays on the task and the panel can ask first. It stays
   // after a save (taking it off would have Next restore the entry below it):

@@ -219,6 +219,32 @@ describe("a status", () => {
     });
   });
 
+  it("leaves a token the API does not take to the session: sign-in", async () => {
+    const unauthorized = new ApiError("unauthorized", { status: 401 });
+    patchTask.mockRejectedValue(unauthorized);
+    await expect(
+      saveTaskAction(
+        { taskId: 12, boardId: "3", changes: { title: "Ny tittel" } },
+        "en",
+      ),
+    ).rejects.toBe(unauthorized);
+
+    // Also when the patch went through and the move is refused.
+    patchTask.mockResolvedValue(task);
+    getBoard.mockRejectedValue(unauthorized);
+    await expect(
+      saveTaskAction(
+        {
+          taskId: 12,
+          boardId: "3",
+          changes: { title: "Ny tittel" },
+          statusId: 2,
+        },
+        "en",
+      ),
+    ).rejects.toBe(unauthorized);
+  });
+
   it("keeps the patch, and says so, when the board changed twice", async () => {
     patchTask.mockResolvedValue(task);
     getBoard.mockResolvedValue(board(5));

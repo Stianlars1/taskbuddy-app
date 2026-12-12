@@ -109,7 +109,7 @@ for (const timezoneId of ["Europe/Oslo", "America/New_York", "UTC"]) {
     test.use({ timezoneId });
 
     test("is set to the day picked", async ({ page, request }) => {
-      const { account } = await openTask(page, request, {
+      const { account, id } = await openTask(page, request, {
         status: "CREATED",
         title: "Plan the launch",
       });
@@ -130,11 +130,17 @@ for (const timezoneId of ["Europe/Oslo", "America/New_York", "UTC"]) {
       await expect(form(page).getByText("Saved.")).toBeVisible();
       expect(await patchesOf(request, account)).toEqual([{ dueDate: day }]);
 
-      // Read again from the API: the same day.
+      // Read again from the API: the same day, in the panel and on the card.
       await page.reload();
       await expect(
         form(page).getByRole("button", { name: /^Due date: / }),
       ).toContainText(fullDay(day));
+      await page.keyboard.press("Escape");
+      await expect(form(page)).toBeHidden();
+      const month = fullDay(day).slice(0, 3);
+      await expect(page.locator(`[data-card-id="${id}"]`)).toContainText(
+        new RegExp(`[Dd]ue (${month} 15\\b|today)`),
+      );
     });
 
     test("is changed across a clock change", async ({ page, request }) => {
@@ -332,6 +338,28 @@ test.describe("Editing a task", () => {
     await expect(form(page).getByText("Unsaved changes")).toBeVisible();
   });
 
+  test("says only the status is not saved when it was all there was", async ({
+    page,
+    request,
+  }) => {
+    const { account } = await openTask(page, request, {
+      status: "CREATED",
+      title: "Plan the launch",
+    });
+    await inStub(request, account, { heldMoves: 2 });
+    await form(page).getByRole("button", { name: "Status: Created" }).click();
+    await pick(page, "Done");
+    await save(page).click();
+    await expect(form(page).getByRole("alert")).toHaveText(
+      "The status is not saved: the board was changed somewhere else. Try again.",
+    );
+    await expect(
+      form(page).getByRole("button", { name: "Status: Done" }),
+    ).toBeVisible();
+    await expect(form(page).getByText("Unsaved changes")).toBeVisible();
+    expect(await patchesOf(request, account)).toEqual([]);
+  });
+
   test("refuses an empty title without asking the API", async ({
     page,
     request,
@@ -413,6 +441,66 @@ test.describe("Unsaved changes", () => {
     await page.goBack();
     await expect(page).toHaveURL("/en");
     expect(await patchesOf(request, account)).toEqual([]);
+  });
+
+  test("asked about on Back are not asked again on the next task", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", [
+      { status: "CREATED", title: "Plan the launch" },
+    ]);
+    const id = idOf(board, "Plan the launch");
+    await signIn(page, account);
+    await page.goto(`/en/boards/${board.id}`);
+    const card = page.getByRole("button", {
+      name: "Plan the launch",
+      exact: true,
+    });
+    await card.click();
+    await expect(page).toHaveURL(`/en/boards/${board.id}?task=${id}`);
+    await form(page).getByRole("textbox", { name: "Title" }).fill("Not saved");
+    await page.goBack();
+    await expect(prompt(page)).toBeVisible();
+    // Back once more, past the question: the board, with nothing asked.
+    await page.goBack();
+    await expect(page).toHaveURL(`/en/boards/${board.id}`);
+    await expect(form(page)).toBeHidden();
+    await expect(prompt(page)).toBeHidden();
+
+    await card.click();
+    await expect(form(page)).toBeVisible();
+    await expect(
+      form(page).getByRole("textbox", { name: "Title" }),
+    ).toHaveValue("Plan the launch");
+    await expect(prompt(page)).toBeHidden();
+    expect(await patchesOf(request, account)).toEqual([]);
+  });
+
+  test("are not there after a save: Back closes at once", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    const board = await addBoard(request, account, "Launch", [
+      { status: "CREATED", title: "Plan the launch" },
+    ]);
+    await signIn(page, account);
+    await page.goto(`/en/boards/${board.id}`);
+    await page
+      .getByRole("button", { name: "Plan the launch", exact: true })
+      .click();
+    await form(page).getByRole("textbox", { name: "Title" }).fill("Saved now");
+    await save(page).click();
+    await expect(form(page).getByText("Saved.")).toBeVisible();
+    await page.goBack();
+    await expect(form(page)).toBeHidden();
+    await expect(prompt(page)).toBeHidden();
+    await expect(page).toHaveURL(`/en/boards/${board.id}`);
+    await expect(
+      page.getByRole("button", { name: "Saved now", exact: true }),
+    ).toBeVisible();
   });
 
   test("are dropped by Cancel without asking", async ({ page, request }) => {

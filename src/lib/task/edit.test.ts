@@ -94,7 +94,7 @@ describe("taskChangesSchema", () => {
 });
 
 describe("editedAfterSave", () => {
-  const edited: TaskValues = {
+  const sent: TaskValues = {
     ...saved,
     title: "  Ny tittel ",
     statusId: 9,
@@ -104,18 +104,36 @@ describe("editedAfterSave", () => {
 
   it("takes the server's values for what was saved, status included", () => {
     expect(
-      editedAfterSave(edited, { ...now, statusId: 9 }, fromServer, true),
+      editedAfterSave(sent, sent, { ...now, statusId: 9 }, fromServer, true),
     ).toEqual({ ...now, statusId: 9 });
   });
 
   it("keeps a status whose move was not saved, so it stays to save", () => {
     // The patch answered with the task's old status (7): the edit (9) stays.
-    const next = editedAfterSave(edited, now, fromServer, false);
+    const next = editedAfterSave(sent, sent, now, fromServer, false);
     expect(next).toEqual({ ...now, statusId: 9 });
     expect(changesBetween(now, next)).toEqual({ changes: {}, statusId: 9 });
   });
 
+  it("keeps a field changed while the save was on its way", () => {
+    const during = { ...sent, priority: "LOW" as const };
+    const next = editedAfterSave(during, sent, now, fromServer, false);
+    expect(next.priority).toBe("LOW");
+    expect(next.title).toBe("Ny tittel");
+    expect(changesBetween(now, next).changes).toEqual({ priority: "LOW" });
+  });
+
   it("leaves fields the server did not send as edited", () => {
-    expect(editedAfterSave(edited, now, {}, true)).toEqual(edited);
+    expect(editedAfterSave(sent, sent, now, {}, true)).toEqual(sent);
+  });
+});
+
+describe("a title stored with spaces around it", () => {
+  it("is not a change while it is not edited", () => {
+    const old = { ...saved, title: "Lag tilbud " };
+    expect(isUnchanged(old, { ...old })).toBe(true);
+    expect(changesBetween(old, { ...old, priority: "LOW" }).changes).toEqual({
+      priority: "LOW",
+    });
   });
 });
