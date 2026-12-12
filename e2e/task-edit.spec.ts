@@ -9,6 +9,7 @@ import {
   addBoard,
   existingAccount,
   inStub,
+  patchesInStub,
   signIn,
   type StubBoardAnswer,
   type StubCardInput,
@@ -51,12 +52,7 @@ async function openTask(
   return { account, board, id };
 }
 
-async function patchesOf(
-  request: APIRequestContext,
-  account: TestAccount,
-): Promise<unknown[]> {
-  return (await inStub(request, account)).patches;
-}
+const patchesOf = patchesInStub;
 
 /**
  * Picks `name` in the menu that is open, and waits until the menu is gone: a

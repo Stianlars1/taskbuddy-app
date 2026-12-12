@@ -685,10 +685,14 @@ async function answer(
       account.busyPatches = body.busyPatches;
     }
     if (typeof body.heldMoves === "number") account.heldMoves = body.heldMoves;
-    return json(response, 200, {
-      refreshes: account.refreshes,
-      patches: account.patches,
-    });
+    return json(response, 200, { refreshes: account.refreshes });
+  }
+
+  // Not in the API. The bodies of the account's task patches, as sent.
+  if (route === "POST /stub/patches") {
+    const account = accounts.get(String(body.email));
+    if (!account) return refuse(response);
+    return json(response, 200, { patches: account.patches });
   }
 
   // Not in the API, which has no way to make a board yet. Adds one, with cards

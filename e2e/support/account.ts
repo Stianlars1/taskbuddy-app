@@ -48,7 +48,7 @@ export async function existingAccount(
  * `taskReadFails` reading one task fails (500), and the board does not. With
  * `busyPatches` that many of the next task patches are refused (409
  * TASK_BUSY), with `heldMoves` that many of the next moves (409
- * BOARD_CHANGED). `patches` are the bodies of the task patches, as sent.
+ * BOARD_CHANGED).
  */
 export async function inStub(
   request: APIRequestContext,
@@ -61,12 +61,24 @@ export async function inStub(
     busyPatches?: number;
     heldMoves?: number;
   } = {},
-): Promise<{ refreshes: number; patches: unknown[] }> {
+): Promise<{ refreshes: number }> {
   const response = await request.post(`${stubURL}/stub/account`, {
     data: { email, ...change },
   });
   expect(response.status()).toBe(200);
-  return (await response.json()) as { refreshes: number; patches: unknown[] };
+  return (await response.json()) as { refreshes: number };
+}
+
+/** The bodies of the account's task patches the stub API got, oldest first. */
+export async function patchesInStub(
+  request: APIRequestContext,
+  { email }: TestAccount,
+): Promise<unknown[]> {
+  const response = await request.post(`${stubURL}/stub/patches`, {
+    data: { email },
+  });
+  expect(response.status()).toBe(200);
+  return ((await response.json()) as { patches: unknown[] }).patches;
 }
 
 /** Signs in through the form, and leaves the browser on the app's first page. */
