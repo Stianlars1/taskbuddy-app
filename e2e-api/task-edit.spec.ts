@@ -115,7 +115,8 @@ for (const timezoneId of ["Europe/Oslo", "America/New_York", "UTC"]) {
           name: new RegExp(`\\b${month} 15th, ${day.slice(0, 4)}\\b`),
         })
         .click();
-      await form.getByRole("button", { name: "Priority: None" }).click();
+      // A task made through v2 has a Medium priority.
+      await form.getByRole("button", { name: "Priority: Medium" }).click();
       await page.getByRole("menuitemradio", { name: "High" }).click();
       await form.getByRole("button", { name: "Status: Created" }).click();
       await page.getByRole("menuitemradio", { name: "In progress" }).click();
