@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  CalendarDays,
   Check,
   CircleAlert,
   CircleDot,
@@ -11,23 +10,22 @@ import {
   ImageOff,
   ListChecks,
   Paperclip,
-  SignalHigh,
   Tag,
-  UserRound,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { PriorityBars, tagColour } from "@/components/board/board-card";
 import { Button } from "@/components/ui/button";
 import type { FileKind, StatusTone, TaskView } from "@/lib/task/view";
 import { cn } from "@/lib/utils";
 
 import { TaskPanelHead, TaskPanelTitle } from "./task-panel";
 
-// The task in the panel, read only. Each section is its own component, so the
-// pieces that make them editable (APP-2 to APP-5) can replace one at a time.
+// The parts of the task panel that stay read only, and the panel's states when
+// there is no task to show. The editable fields are in task-editor.tsx; the
+// sections here are replaced one at a time as they become editable (the
+// checklist, the text).
 
 const statusChip: Record<StatusTone, string> = {
   created: "bg-st-created-bg text-st-created-fg",
@@ -48,7 +46,7 @@ const statusDot: Record<StatusTone, string> = {
   deleted: "text-st-deleted",
 };
 
-function StatusChip({ status }: { status: TaskView["status"] }) {
+export function StatusChip({ status }: { status: TaskView["status"] }) {
   const t = useTranslations();
   if (!status) {
     return (
@@ -74,7 +72,7 @@ function StatusChip({ status }: { status: TaskView["status"] }) {
   );
 }
 
-function Prop({
+export function Prop({
   icon: Icon,
   label,
   className,
@@ -108,101 +106,9 @@ function Prop({
   );
 }
 
-const Muted = ({ children }: { children: ReactNode }) => (
+export const Muted = ({ children }: { children: ReactNode }) => (
   <span className="font-normal text-muted-foreground">{children}</span>
 );
-
-function Due({ due }: { due: TaskView["due"] }) {
-  const t = useTranslations("TaskPanel");
-  if (!due) return <Muted>{t("noDue")}</Muted>;
-  const text =
-    due.state === "today"
-      ? t("due.today", { date: due.label })
-      : due.state === "overdue"
-        ? t("due.overdue", { date: due.label })
-        : t("due.date", { date: due.label });
-  return (
-    <span
-      data-due={due.state}
-      className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-border-strong bg-surface px-2.5",
-        due.state === "today" &&
-          "border-warning-text/45 bg-warning-tint text-warning-text",
-        due.state === "overdue" &&
-          "border-destructive/45 bg-destructive-tint text-destructive",
-      )}
-    >
-      <CalendarDays aria-hidden="true" className="size-3.5" />
-      {text}
-    </span>
-  );
-}
-
-function Properties({ task }: { task: TaskView }) {
-  const t = useTranslations("TaskPanel");
-  const tLevel = useTranslations("Board.priority");
-  return (
-    <dl className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 max-md:grid-cols-[104px_minmax(0,1fr)]">
-      {/* On a phone the status is in the panel's head, as the design has it. */}
-      <Prop
-        icon={CircleDot}
-        label={t("props.status")}
-        className="max-md:hidden"
-      >
-        <StatusChip status={task.status} />
-      </Prop>
-      <Prop icon={SignalHigh} label={t("props.priority")}>
-        {task.priority ? (
-          <>
-            <PriorityBars priority={task.priority} decorative />
-            {tLevel(task.priority)}
-          </>
-        ) : (
-          <Muted>{t("noPriority")}</Muted>
-        )}
-      </Prop>
-      <Prop icon={CalendarDays} label={t("props.due")}>
-        <Due due={task.due} />
-      </Prop>
-      <Prop icon={Tag} label={t("props.tags")}>
-        {task.tags.length > 0 ? (
-          <ul className="flex flex-wrap gap-1">
-            {task.tags.map((tag) => (
-              <li
-                key={tag.id}
-                className={cn(
-                  "inline-flex h-5 items-center rounded-full px-2 text-xs/5 font-medium whitespace-nowrap",
-                  tagColour[tag.tone],
-                )}
-              >
-                {tag.name}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Muted>{t("noTags")}</Muted>
-        )}
-      </Prop>
-      <Prop icon={UserRound} label={t("props.assignee")}>
-        {task.assignee ? (
-          <span className="inline-flex min-w-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-6 flex-none items-center justify-center rounded-full bg-primary text-[10px] font-semibold tracking-[0.02em] text-primary-foreground"
-            >
-              {task.assignee.initials || <UserRound className="size-3.5" />}
-            </span>
-            <span className="truncate">
-              {task.assignee.name || <Muted>{t("unnamed")}</Muted>}
-            </span>
-          </span>
-        ) : (
-          <Muted>{t("noAssignee")}</Muted>
-        )}
-      </Prop>
-    </dl>
-  );
-}
 
 function Section({
   icon: Icon,
@@ -233,7 +139,7 @@ function Section({
   );
 }
 
-function Description({ task }: { task: TaskView }) {
+export function Description({ task }: { task: TaskView }) {
   const t = useTranslations("TaskPanel.description");
   const { text } = task;
   const html = text?.kind === "html" && text.hasText ? text.html : null;
@@ -270,7 +176,7 @@ function Description({ task }: { task: TaskView }) {
   );
 }
 
-function Checklist({ checklist }: { checklist: TaskView["checklist"] }) {
+export function Checklist({ checklist }: { checklist: TaskView["checklist"] }) {
   const t = useTranslations("TaskPanel.checklist");
   const { done, total, items } = checklist;
   return (
@@ -347,7 +253,7 @@ const fileIcon: Record<FileKind, { colour: string; icon: ReactNode }> = {
   },
 };
 
-function Attachments({ files }: { files: TaskView["attachments"] }) {
+export function Attachments({ files }: { files: TaskView["attachments"] }) {
   const t = useTranslations("TaskPanel.attachments");
   return (
     <Section
@@ -389,36 +295,8 @@ function Attachments({ files }: { files: TaskView["attachments"] }) {
   );
 }
 
-const bodyClass =
+export const bodyClass =
   "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-7 pt-[22px] pb-7 max-md:gap-[18px] max-md:px-5 max-md:pt-1 max-md:pb-6";
-
-/** The task, read only. */
-export function TaskDetails({ task }: { task: TaskView }) {
-  const t = useTranslations();
-  const status = task.status
-    ? t(`Board.status.${task.status.code}`)
-    : t("TaskPanel.unknownStatus");
-  return (
-    <>
-      <TaskPanelHead>
-        <p className="truncate text-sm text-muted-foreground max-md:hidden">
-          {task.boardName} <span className="mx-0.5 text-border-strong">/</span>{" "}
-          {status}
-        </p>
-        <span className="md:hidden">
-          <StatusChip status={task.status} />
-        </span>
-      </TaskPanelHead>
-      <div className={bodyClass}>
-        <TaskPanelTitle>{task.title}</TaskPanelTitle>
-        <Properties task={task} />
-        <Description task={task} />
-        <Checklist checklist={task.checklist} />
-        <Attachments files={task.attachments} />
-      </div>
-    </>
-  );
-}
 
 /** No such task for this user on this board. */
 export function TaskNotFound() {

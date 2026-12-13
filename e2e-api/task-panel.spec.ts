@@ -111,7 +111,8 @@ test("a task made through the API opens in the panel with what it holds", async 
     "Pending",
     // What a task made through v2 gets, and the old app's update keeps.
     "Medium",
-    "Jan 6, 2020, overdue",
+    // With the hint of the clear button beside the date (editing, APP-2).
+    "Jan 6, 2020, overdueRemove to save without a due date",
     "Design",
     "KNKari Nordmann",
   ]);

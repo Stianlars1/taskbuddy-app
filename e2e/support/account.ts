@@ -45,7 +45,10 @@ export async function existingAccount(
  * Asks the stub API how many times the account's session was refreshed. With
  * `away` it stops, or starts again, to answer whoever has the account's tokens.
  * With `late` it takes that many milliseconds to tell who the user is. With
- * `taskReadFails` reading one task fails (500), and the board does not.
+ * `taskReadFails` reading one task fails (500), and the board does not. With
+ * `busyPatches` that many of the next task patches are refused (409
+ * TASK_BUSY), with `heldMoves` that many of the next moves (409
+ * BOARD_CHANGED).
  */
 export async function inStub(
   request: APIRequestContext,
@@ -55,6 +58,8 @@ export async function inStub(
     late?: number;
     heldCreates?: number;
     taskReadFails?: boolean;
+    busyPatches?: number;
+    heldMoves?: number;
   } = {},
 ): Promise<{ refreshes: number }> {
   const response = await request.post(`${stubURL}/stub/account`, {
@@ -62,6 +67,18 @@ export async function inStub(
   });
   expect(response.status()).toBe(200);
   return (await response.json()) as { refreshes: number };
+}
+
+/** The bodies of the account's task patches the stub API got, oldest first. */
+export async function patchesInStub(
+  request: APIRequestContext,
+  { email }: TestAccount,
+): Promise<unknown[]> {
+  const response = await request.post(`${stubURL}/stub/patches`, {
+    data: { email },
+  });
+  expect(response.status()).toBe(200);
+  return ((await response.json()) as { patches: unknown[] }).patches;
 }
 
 /** Signs in through the form, and leaves the browser on the app's first page. */
