@@ -257,3 +257,174 @@ test.describe("The search palette", () => {
     await expect(page).toHaveURL(`/en/boards/${launch.id}?task=${taskId}`);
   });
 });
+
+test.describe("The search palette over the task panel", () => {
+  const form = (page: Page) => page.locator("[data-task-form]");
+  const question = (page: Page) => page.getByRole("alertdialog");
+  const title = (page: Page) =>
+    form(page).getByRole("textbox", { name: "Title" });
+
+  /** Opens the press release from its card, with the two boards made. */
+  async function openPressRelease(
+    page: Page,
+    request: Parameters<typeof existingAccount>[0],
+  ) {
+    const made = await twoBoards(request);
+    await signIn(page, made.account);
+    await page.goto(`/en/boards/${made.launch.id}`);
+    const id = idOf(made.launch, "Write the press release");
+    await page.locator(`[data-card-id="${id}"]`).click();
+    await expect(page).toHaveURL(`/en/boards/${made.launch.id}?task=${id}`);
+    await expect(form(page)).toBeVisible();
+    return { ...made, id };
+  }
+
+  /** In the panel that is seen; a page that was left is kept, hidden. */
+  async function focusIsInPanel(page: Page) {
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const panel = document.activeElement?.closest('[role="dialog"]');
+          return panel?.checkVisibility() ?? false;
+        }),
+      )
+      .toBe(true);
+  }
+
+  /** The key is the field's own in the title, so the focus leaves it first. */
+  async function searchFromPanel(page: Page, text: string) {
+    await form(page)
+      .getByRole("button", { name: /^Priority/ })
+      .focus();
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(searchField(page)).toBeFocused();
+    await search(page, text);
+  }
+
+  test("asks before a hit drops unsaved changes, and keeps or drops them", async ({
+    page,
+    request,
+  }) => {
+    const { launch, cabin, id } = await openPressRelease(page, request);
+    await title(page).fill("Write the press release today");
+    await expect(form(page).getByText("Unsaved changes")).toBeVisible();
+
+    await searchFromPanel(page, "insurance");
+    await expect(hit(page, "Insurance for the cabin")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(question(page)).toBeVisible();
+    await expect(palette(page)).toHaveCount(0);
+    await expect(page).toHaveURL(`/en/boards/${launch.id}?task=${id}`);
+
+    // Kept: the same task, with what was typed, and the focus in the panel.
+    await question(page).getByRole("button", { name: "Keep editing" }).click();
+    await expect(question(page)).toHaveCount(0);
+    await expect(title(page)).toHaveValue("Write the press release today");
+    await expect(form(page).getByText("Unsaved changes")).toBeVisible();
+    await focusIsInPanel(page);
+
+    // Dropped: the hit, on its own board, and Back is the task as it is saved.
+    await searchFromPanel(page, "insurance");
+    await hit(page, "Insurance for the cabin").click();
+    await question(page).getByRole("button", { name: "Discard" }).click();
+    const other = idOf(cabin, "Insurance for the cabin");
+    await expect(page).toHaveURL(`/en/boards/${cabin.id}?task=${other}`);
+    await expect(title(page)).toHaveValue("Insurance for the cabin");
+    await expect(question(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(`/en/boards/${launch.id}?task=${id}`);
+    await expect(title(page)).toHaveValue("Write the press release");
+
+    // The cabin's page is kept, hidden, with its panel: the focus goes to the
+    // panel that is seen when the next hit is on this board.
+    await searchFromPanel(page, "product video");
+    await expect(hit(page, "New front page")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(title(page)).toHaveValue(
+      "New front page with a product video",
+    );
+    await focusIsInPanel(page);
+  });
+
+  test("waits while the panel asks about unsaved changes", async ({
+    page,
+    request,
+  }) => {
+    const { launch } = await openPressRelease(page, request);
+    await title(page).fill("Write the press release today");
+    await page.keyboard.press("Escape");
+    await expect(question(page)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(palette(page)).toHaveCount(0);
+    await expect(question(page)).toBeVisible();
+    await question(page).getByRole("button", { name: "Discard" }).click();
+    await expect(page).toHaveURL(`/en/boards/${launch.id}`);
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(searchField(page)).toBeFocused();
+  });
+
+  test("opens a hit on the same board, and closing it does not open the one before", async ({
+    page,
+    request,
+  }) => {
+    const { launch, id } = await openPressRelease(page, request);
+    // A save leaves the panel's extra history entry behind.
+    await title(page).fill("Write the press release now");
+    await form(page).getByRole("button", { name: "Save" }).click();
+    await expect(form(page).getByText("Saved.")).toBeVisible();
+
+    await searchFromPanel(page, "front");
+    await expect(hit(page, "New front page")).toBeVisible();
+    await page.keyboard.press("Enter");
+    const other = idOf(launch, "New front page with a product video");
+    await expect(page).toHaveURL(`/en/boards/${launch.id}?task=${other}`);
+    await expect(title(page)).toHaveValue(
+      "New front page with a product video",
+    );
+    await expect(question(page)).toHaveCount(0);
+
+    // Back is the task before it, once, and not the board.
+    await page.goBack();
+    await expect(page).toHaveURL(`/en/boards/${launch.id}?task=${id}`);
+    await expect(title(page)).toHaveValue("Write the press release now");
+    await page.goForward();
+    await expect(title(page)).toHaveValue(
+      "New front page with a product video",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(`/en/boards/${launch.id}`);
+    await expect(form(page)).toHaveCount(0);
+  });
+
+  test("keeps the changes when the hit is the task that is open", async ({
+    page,
+    request,
+  }) => {
+    const { launch, id } = await openPressRelease(page, request);
+    await title(page).fill("Write the press release today");
+    await searchFromPanel(page, "press");
+    await expect(hit(page, "Write the press release")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(palette(page)).toHaveCount(0);
+    await expect(question(page)).toHaveCount(0);
+    await expect(page).toHaveURL(`/en/boards/${launch.id}?task=${id}`);
+    await expect(title(page)).toHaveValue("Write the press release today");
+    // Still unsaved, and still asked about.
+    await page.keyboard.press("Escape");
+    await expect(question(page)).toBeVisible();
+  });
+
+  test("gives the focus back to the panel on Escape", async ({
+    page,
+    request,
+  }) => {
+    await openPressRelease(page, request);
+    await searchFromPanel(page, "press");
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toHaveCount(0);
+    await expect(
+      form(page).getByRole("button", { name: /^Priority/ }),
+    ).toBeFocused();
+    await expect(form(page)).toBeVisible();
+  });
+});

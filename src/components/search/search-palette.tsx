@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { openTaskFrom } from "@/components/task/open-task";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -52,6 +53,17 @@ function isPaletteKey(event: KeyboardEvent): boolean {
   );
 }
 
+/**
+ * The dialog of this role that is open now, if any. Only one that is seen: Next
+ * keeps the page that was left in the document, hidden, with its panel.
+ */
+const openDialog = (role: "dialog" | "alertdialog") =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>(
+      `[role="${role}"][data-state="open"]`,
+    ),
+  ).find((dialog) => dialog.checkVisibility());
+
 const noSubscription = () => () => {};
 const isApple = () =>
   /Mac|iPhone|iPad|iPod/.test(
@@ -83,12 +95,17 @@ export function SearchPalette() {
   const t = useTranslations("SearchPalette");
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  // Closed to open a task: the focus is the panel's, not the button's.
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // What had the focus before: the button, or where the key was pressed.
+  const before = useRef<Element | null>(null);
+  // Closed to open a task: the focus is the panel's.
   const leaving = useRef(false);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (!isPaletteKey(event)) return;
+      // A question waits for its answer.
+      if (openDialog("alertdialog")) return;
       const own =
         inputRef.current !== null && event.target === inputRef.current;
       if (!own && isTextEntry(event.target)) return;
@@ -103,6 +120,7 @@ export function SearchPalette() {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
         <Button
+          ref={buttonRef}
           type="button"
           variant="outline"
           aria-keyshortcuts="Meta+K Control+K"
@@ -119,12 +137,25 @@ export function SearchPalette() {
           aria-describedby={undefined}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
+            before.current = document.activeElement;
             inputRef.current?.focus();
           }}
           onCloseAutoFocus={(event) => {
-            if (!leaving.current) return;
-            leaving.current = false;
             event.preventDefault();
+            if (leaving.current) {
+              leaving.current = false;
+              // A panel that was open already does not take it by itself; a
+              // question it asks, or a panel just opened, has it by now.
+              if (document.activeElement === document.body)
+                openDialog("dialog")?.focus();
+              return;
+            }
+            const back = before.current;
+            const there =
+              back instanceof HTMLElement &&
+              back.isConnected &&
+              back !== document.body;
+            (there ? back : buttonRef.current)?.focus();
           }}
           className={cn(
             "fixed top-[12dvh] left-1/2 z-50 flex w-[640px] max-w-[calc(100%-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-lift outline-none",
@@ -217,9 +248,12 @@ function PaletteBody({
 
   function openTask(taskId: number, boardId: number) {
     onLeave();
-    router.push(`/boards/${boardId}?task=${taskId}`, {
-      scroll: boardId !== currentBoard,
-    });
+    const onThisBoard = boardId === currentBoard;
+    openTaskFrom({ taskId, onThisBoard }, () =>
+      router.push(`/boards/${boardId}?task=${taskId}`, {
+        scroll: !onThisBoard,
+      }),
+    );
   }
 
   return (
