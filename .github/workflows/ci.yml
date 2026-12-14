@@ -30,6 +30,9 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+      # The date and task tests again in Oslo, New York and UTC (phase 4's
+      # done-check): a calendar day must not move with the zone.
+      - run: npm run test:zones
       - run: npm run build
 
   e2e:

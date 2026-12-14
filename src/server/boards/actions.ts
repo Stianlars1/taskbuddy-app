@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { routing } from "@/i18n/routing";
+import { titleSchema } from "@/lib/task/edit";
 
 import { isBoardId, moveBoardCard } from "../api/boards";
 import { type ApiErrorKind, isApiError } from "../api/errors";
@@ -78,24 +79,6 @@ export async function moveCardAction(
   refresh();
   return { status: "moved" };
 }
-
-/** The longest title the API takes, in code points. */
-const maxTitleLength = 255;
-
-// As the API takes a title: trimmed, 1 to 255 characters counted as code
-// points (an emoji is one), no control characters (a tab or a line break
-// pasted into the field included, and the line and paragraph separators
-// U+2028 and U+2029), and no half of a surrogate pair.
-const titleSchema = z
-  .string()
-  .trim()
-  .refine((title) => {
-    const length = Array.from(title).length;
-    return length >= 1 && length <= maxTitleLength;
-  })
-  .refine((title) => !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(title))
-  // With the u flag, the range matches only a surrogate that has no partner.
-  .refine((title) => !/[\ud800-\udfff]/u.test(title));
 
 const createSchema = z.object({
   boardId: z

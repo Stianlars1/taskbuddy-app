@@ -68,6 +68,19 @@ describe("taskView", () => {
         { id: 6, fileName: "skisse.png", kind: "image", size: "1,2 MB" },
         { id: 7, fileName: "data.bin", kind: "file", size: null },
       ],
+      values: {
+        title: "Ny forside",
+        dueDate: "2026-12-08",
+        priority: "MEDIUM",
+        assigneeId: 1,
+        statusId: 2,
+      },
+      // The lanes only, in their order: not the bin, not a status it does
+      // not know.
+      statuses: [
+        { statusId: 2, code: "IN_PROGRESS", tone: "progress" },
+        { statusId: 3, code: "COMPLETED", tone: "done" },
+      ],
     });
   });
 
