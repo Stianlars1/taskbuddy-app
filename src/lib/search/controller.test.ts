@@ -217,10 +217,15 @@ describe("searchController", () => {
     expect(last()).toEqual(state);
   });
 
-  it("shows a failure when asking throws", async () => {
+  it.each([
+    () => Promise.reject(new TypeError("Failed to fetch")),
+    () => {
+      throw new TypeError("Failed to fetch");
+    },
+  ])("shows a failure when asking throws (%#)", async (ask) => {
     const states: SearchState[] = [];
     const controller = searchController({
-      ask: () => Promise.reject(new TypeError("Failed to fetch")),
+      ask,
       show: (state) => states.push(state),
     });
     controller.type("x");

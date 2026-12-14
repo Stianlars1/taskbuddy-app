@@ -39,8 +39,10 @@ export const debounceMs = 200;
 /** After a 429, before the same query is sent again (once). */
 export const retryMs = 600;
 /**
- * A search with no answer by then has failed, and the next one may go. The API
- * stops a search after 2 s, so this is a connection that hangs.
+ * A search with no answer by then is shown as failed, and the next one may go.
+ * Most often the connection hangs: the API stops a search after 2 s. A server
+ * that is very slow (it may renew the session first) can take longer, and then
+ * trying again finds it.
  */
 export const giveUpMs = 10_000;
 
@@ -88,7 +90,8 @@ export function searchController({
     const failed: SearchAnswer = { status: "failed" };
     const asked = new Promise<SearchAnswer>((resolve) => {
       const limit = setTimeout(() => resolve(failed), giveUpMs);
-      void ask(query)
+      // In an async function: an `ask` that throws is a failure too.
+      void (async () => ask(query))()
         .catch(() => failed)
         .then((answer) => {
           clearTimeout(limit);

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { debounceMs } from "@/lib/search/controller";
 import type { Hit, SearchAnswer } from "@/lib/search/schema";
 
 import messages from "../../../messages/en.json";
@@ -128,6 +129,25 @@ describe("SearchPalette", () => {
     fireEvent.keyDown(field, { key: "ArrowDown", isComposing: true });
     fireEvent.keyDown(field, { key: "Enter" });
     expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("waits, when it is opened again, for the search it was closed on", async () => {
+    let answer: (value: SearchAnswer) => void = () => {};
+    mocks.ask.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    mocks.ask.mockResolvedValue(found(hitOf(2, "Second")));
+    const field = await openPalette();
+    type(field, "slow");
+    await vi.waitFor(() => expect(mocks.ask).toHaveBeenCalledOnce());
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Search tasks" }));
+    type(await screen.findByRole("combobox"), "fast");
+    await act(() => new Promise((done) => setTimeout(done, debounceMs + 100)));
+    expect(mocks.ask).toHaveBeenCalledOnce();
+    answer(found(hitOf(1, "First")));
+    await screen.findByRole("option", { name: /Second/ });
+    expect(screen.queryByRole("option", { name: /First/ })).toBeNull();
   });
 
   it("offers to try again after a search that took too long", async () => {
