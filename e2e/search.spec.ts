@@ -331,19 +331,17 @@ test.describe("The search palette over the task panel", () => {
     await expect(page).toHaveURL(`/en/boards/${cabin.id}?task=${other}`);
     await expect(title(page)).toHaveValue("Insurance for the cabin");
     await expect(question(page)).toHaveCount(0);
+
+    // The other board's page is kept, hidden, with its panel. The focus goes
+    // to the one that is seen when the palette closes over it.
+    await searchFromPanel(page, "insurance");
+    await hit(page, "Insurance for the cabin").click();
+    await expect(palette(page)).toHaveCount(0);
+    await focusIsInPanel(page);
+
     await page.goBack();
     await expect(page).toHaveURL(`/en/boards/${launch.id}?task=${id}`);
     await expect(title(page)).toHaveValue("Write the press release");
-
-    // The cabin's page is kept, hidden, with its panel: the focus goes to the
-    // panel that is seen when the next hit is on this board.
-    await searchFromPanel(page, "product video");
-    await expect(hit(page, "New front page")).toBeVisible();
-    await page.keyboard.press("Enter");
-    await expect(title(page)).toHaveValue(
-      "New front page with a product video",
-    );
-    await focusIsInPanel(page);
   });
 
   test("waits while the panel asks about unsaved changes", async ({
