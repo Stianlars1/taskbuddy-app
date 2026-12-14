@@ -50,7 +50,19 @@ async function twoBoards(request: Parameters<typeof existingAccount>[0]) {
   return { account, launch, cabin };
 }
 
+/**
+ * Waits until the palette's button works. The server sends it before React has
+ * it: a click or a key before that is lost. The shortcut's keys are shown by
+ * the browser alone, right after.
+ */
+async function paletteIsReady(page: Page) {
+  await expect(
+    page.getByRole("banner").locator("[data-slot=kbd]").first(),
+  ).toBeVisible();
+}
+
 async function openPalette(page: Page) {
+  await paletteIsReady(page);
   await page.getByRole("button", { name: "Search tasks" }).click();
   await expect(searchField(page)).toBeFocused();
 }
@@ -114,6 +126,7 @@ test.describe("The search palette", () => {
     await signIn(page, account);
     await page.goto(`/en/boards/${launch.id}`);
 
+    await paletteIsReady(page);
     await page.keyboard.press("ControlOrMeta+k");
     await expect(searchField(page)).toBeFocused();
     // The palette's own key closes it again from its field.
@@ -150,6 +163,7 @@ test.describe("The search palette", () => {
     await expect(status(page)).toHaveText("No results for “zebra”.");
 
     await page.goto("/nb");
+    await paletteIsReady(page);
     await page.getByRole("button", { name: "Søk etter oppgaver" }).click();
     const field = page
       .getByRole("dialog", { name: "Søk" })
@@ -189,7 +203,7 @@ test.describe("The search palette", () => {
     await inStub(request, account, { searchUnavailable: true });
     await search(page, "press");
     await expect(status(page)).toHaveText(
-      "The search took too long and was stopped. Try searching for something else.",
+      "The search took too long and was stopped. Try again, or search for something more specific.",
     );
     await expect(palette(page).getByRole("option")).toHaveCount(0);
   });
@@ -205,7 +219,14 @@ test.describe("The search palette", () => {
     ]);
     await signIn(page, account);
     await openPalette(page);
-    // "al" finds both, but answers after the query that follows it.
+    // "al" finds both, and is still asked when the next query is typed. The API
+    // runs one search per user: the next one waits, and none is refused.
+    const statuses: number[] = [];
+    page.on("response", (response) => {
+      if (response.url().endsWith("/en/task-search")) {
+        statuses.push(response.status());
+      }
+    });
     await inStub(request, account, { searchLate: { q: "al", ms: 2_000 } });
     const answered = page.waitForResponse(
       (response) =>
@@ -222,10 +243,41 @@ test.describe("The search palette", () => {
     await search(page, "alpha");
     await answered;
     await expect(hit(page, "Alpha launch")).toBeVisible();
-    // Past the late answer: it never replaces the latest one.
-    await page.waitForTimeout(2_500);
     await expect(hit(page, "Alpine hike")).toHaveCount(0);
     await expect(status(page)).toHaveText("1 result");
+    expect(statuses).toEqual([200, 200]);
+  });
+
+  test("keeps the session renewed for a search when it is closed before the answer", async ({
+    page,
+    context,
+    request,
+  }) => {
+    const { account } = await twoBoards(request);
+    await signIn(page, account);
+    await openPalette(page);
+    await inStub(request, account, { searchLate: { q: "press", ms: 1_000 } });
+    // The access token has run out: the search is what renews the session, and
+    // the new tokens come with its answer. The refresh token before is spent.
+    const tokens = async () =>
+      Object.fromEntries(
+        (await context.cookies())
+          .filter(({ name }) => /tb_(access|refresh)$/.test(name))
+          .map(({ name, value }) => [name.replace("__Host-", ""), value]),
+      );
+    const before = await tokens();
+    // No link's page is fetched ahead any more: that would renew it instead.
+    await page.waitForLoadState("networkidle");
+    await context.clearCookies({ name: "__Host-tb_access" });
+    const sent = page.waitForRequest(/\/en\/task-search$/);
+    await search(page, "press");
+    await sent;
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toHaveCount(0);
+    await expect
+      .poll(async () => Object.keys(await tokens()).sort())
+      .toEqual(["tb_access", "tb_refresh"]);
+    expect((await tokens()).tb_refresh !== before.tb_refresh).toBe(true);
   });
 
   test("opens a task on several boards on the board the user is on, else on the first", async ({
@@ -410,6 +462,32 @@ test.describe("The search palette over the task panel", () => {
     // Still unsaved, and still asked about.
     await page.keyboard.press("Escape");
     await expect(question(page)).toBeVisible();
+  });
+
+  test("closes a hit opened from Home on its board, and opens it again", async ({
+    page,
+    request,
+  }) => {
+    const { launch, id } = await openPressRelease(page, request);
+    // The panel opened from its card, and closed with Back; then Home. Next
+    // keeps the board's page.
+    await page.goBack();
+    await expect(form(page)).toBeHidden();
+    await page.getByRole("link", { name: "Home" }).click();
+    await expect(page).toHaveURL("/en");
+
+    for (const round of ["first", "second"]) {
+      await openPalette(page);
+      await search(page, "press");
+      await hit(page, "Write the press release").click();
+      await expect(page).toHaveURL(`/en/boards/${launch.id}?task=${id}`);
+      await expect(form(page), round).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page).toHaveURL(`/en/boards/${launch.id}`);
+      await expect(form(page)).toBeHidden();
+      await page.getByRole("link", { name: "Home" }).click();
+      await expect(page).toHaveURL("/en");
+    }
   });
 
   test("gives the focus back to the panel on Escape", async ({

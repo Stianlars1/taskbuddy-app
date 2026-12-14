@@ -1,8 +1,10 @@
 import "server-only";
 
+import { hasLocale } from "next-intl";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
+import { routing } from "@/i18n/routing";
 import { boardTimeZone } from "@/lib/board/time-zone";
 import { dueState, formatDay, todayIn } from "@/lib/date/calendar";
 import { queryOf, statusCodeOf } from "@/lib/search/query";
@@ -14,10 +16,9 @@ import { searchTasks } from "../api/search";
 import { readSession } from "../session/cookies";
 
 // The palette's way to the API: a route of the app, not a server action. Next
-// runs a page's server actions one at a time and cannot stop one, so a slow
-// search would hold back the next one (and a card being moved). A fetch can be
-// aborted when a newer key comes. The access token stays here, on the server,
-// as for every other call to the API.
+// runs a page's server actions one at a time, so a slow search would hold back
+// a card being moved or a task being saved. The access token stays here, on the
+// server, as for every other call to the API.
 
 /** More than any query takes (100 code points as JSON), far less than a body could be. */
 const maxBodyBytes = 2048;
@@ -115,12 +116,24 @@ export async function searchRoute(
   request: NextRequest,
   locale: string,
 ): Promise<Response> {
+  // The gate lets only the app's locales through; this is for a path it does not
+  // see (the matcher in src/proxy.ts).
+  if (!hasLocale(routing.locales, locale)) {
+    return answer(404, { status: "invalid" });
+  }
   const query = await queryIn(request);
   if (query instanceof Response) return query;
 
-  // The proxy has refreshed an access token that had run out, as for a page.
-  const { accessToken } = readSession(request.cookies);
-  if (!accessToken) return answer(401, { status: "signedOut" });
+  // The rules of `withAccessToken`, which cannot be used here: it sends to
+  // sign-in, and this answers. The proxy has refreshed an access token that had
+  // run out; only a refresh token means that the API gave no usable answer, and
+  // the user is still signed in.
+  const { accessToken, refreshToken } = readSession(request.cookies);
+  if (!accessToken) {
+    return refreshToken
+      ? answer(502, { status: "failed" })
+      : answer(401, { status: "signedOut" });
+  }
 
   const [found, boards] = await Promise.allSettled([
     searchTasks(accessToken, query),

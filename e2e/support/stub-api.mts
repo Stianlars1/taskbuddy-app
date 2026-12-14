@@ -40,6 +40,8 @@ type Account = {
   searchUnavailable: boolean;
   /** A search for exactly this query takes `ms` milliseconds to answer. */
   searchLate: { q: string; ms: number } | null;
+  /** A search of the account's is running. */
+  searching: boolean;
   /** How many of the next task patches are refused with 409 TASK_BUSY. */
   busyPatches: number;
   /** How many of the next moves are refused with 409 BOARD_CHANGED. */
@@ -263,10 +265,11 @@ function searchQueryOf(url: URL): { q: string; limit: number } | null {
   const qs = url.searchParams.getAll("q");
   const limits = url.searchParams.getAll("limit");
   if (qs.length !== 1 || limits.length > 1) return null;
+  // Before it is trimmed, as the API does.
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(qs[0])) return null;
   const q = qs[0].trim();
   const length = Array.from(q).length;
   if (length < 1 || length > 100) return null;
-  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(q)) return null;
   if (/[\ud800-\udfff]/u.test(q)) return null;
   if (limits.length === 0) return { q, limit: 20 };
   if (!/^[1-9][0-9]{0,2}$/.test(limits[0])) return null;
@@ -466,12 +469,16 @@ async function answer(
       account.searchBusy -= 1;
       return fail(response, 429, "SEARCH_BUSY");
     }
+    // One search per user at a time, also when the caller is gone.
+    if (account.searching) return fail(response, 429, "SEARCH_BUSY");
     if (account.searchUnavailable) {
       return fail(response, 503, "SEARCH_UNAVAILABLE");
     }
     if (account.searchLate?.q === query.q) {
       const { ms } = account.searchLate;
+      account.searching = true;
       await new Promise((resolve) => setTimeout(resolve, ms));
+      account.searching = false;
     }
     return json(response, 200, searchHits(account, query.q, query.limit));
   }
@@ -926,6 +933,7 @@ async function answer(
       searchBusy: 0,
       searchUnavailable: false,
       searchLate: null,
+      searching: false,
       busyPatches: 0,
       heldMoves: 0,
       patches: [],

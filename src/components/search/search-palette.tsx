@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { Dialog } from "radix-ui";
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
   useEffect,
   useRef,
@@ -30,7 +31,7 @@ import {
   type SearchState,
   searchController,
 } from "@/lib/search/controller";
-import { boardInPath, queryOf } from "@/lib/search/query";
+import { boardInPath, maxQueryLength, queryOf } from "@/lib/search/query";
 import type { Hit } from "@/lib/search/schema";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +43,16 @@ import { hitValue, SearchHit } from "./search-hit";
 // session's token; the token never reaches the browser.
 
 const themeValue = "action-theme";
+/** The keys that move the selection. */
+const moves = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
+
+/**
+ * On a button inside the palette: cmdk takes every Enter for the selected row,
+ * and the button would get no click.
+ */
+function keepEnter(event: ReactKeyboardEvent) {
+  if (event.key === "Enter") event.stopPropagation();
+}
 
 /** Cmd+K or Ctrl+K, without Shift or Alt (which mean other things). */
 function isPaletteKey(event: KeyboardEvent): boolean {
@@ -73,7 +84,9 @@ const isApple = () =>
 
 /**
  * ⌘ K on Apple's systems, Ctrl K elsewhere. Known in the browser only: the
- * server renders neither, and nothing differs at hydration.
+ * server renders neither, and nothing differs at hydration. It shows up right
+ * after, the one change in the frame that does (README, the shell): nothing is
+ * rendered under it, so no part of the page that is on its way is thrown away.
  */
 function ShortcutHint() {
   const apple = useSyncExternalStore(noSubscription, isApple, () => null);
@@ -110,7 +123,8 @@ export function SearchPalette() {
         inputRef.current !== null && event.target === inputRef.current;
       if (!own && isTextEntry(event.target)) return;
       event.preventDefault();
-      setOpen((now) => !now);
+      // Held down, it is still one press.
+      if (!event.repeat) setOpen((now) => !now);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -209,7 +223,7 @@ function PaletteBody({
 
   useEffect(() => {
     const made = searchController({
-      ask: (query, signal) => askSearch(locale, query, signal),
+      ask: (query) => askSearch(locale, query),
       show: setState,
     });
     controller.current = made;
@@ -225,7 +239,8 @@ function PaletteBody({
   const themeLabel = dark ? t("themeLight") : t("themeDark");
   const typed = queryOf(text);
   const showTheme =
-    typed === null || themeLabel.toLowerCase().includes(typed.toLowerCase());
+    text.trim() === "" ||
+    (typed !== null && themeLabel.toLowerCase().includes(typed.toLowerCase()));
   const actions = showTheme ? [themeValue] : [];
 
   // The first row is selected whenever new hits come.
@@ -235,14 +250,34 @@ function PaletteBody({
     setSelectedFor(hits);
     setSelected(firstValue(hits, actions));
   }
+  // While it asks, the rows on show are for the query before, and cmdk has
+  // selected the first of them by itself. Enter takes one only when the user
+  // moved to it after typing.
+  const [moved, setMoved] = useState(false);
+  const waiting = loading && !moved;
   const values = [
     ...(hits ?? []).filter(({ boards }) => boards.length > 0).map(hitValue),
     ...actions,
   ];
   const value = values.includes(selected) ? selected : (values[0] ?? "");
 
+  // cmdk says which row is selected (aria-activedescendant) only when it moved
+  // the selection itself, not when `value` did: without this a screen reader
+  // hears nothing, or the row before. After every render, since cmdk writes it.
+  useEffect(() => {
+    const field = inputRef.current;
+    const row = waiting
+      ? null
+      : field
+          ?.closest("[cmdk-root]")
+          ?.querySelector(`[cmdk-item][data-value="${CSS.escape(value)}"]`);
+    if (row) field?.setAttribute("aria-activedescendant", row.id);
+    else field?.removeAttribute("aria-activedescendant");
+  });
+
   function type(next: string) {
     setText(next);
+    setMoved(false);
     controller.current?.type(next);
   }
 
@@ -264,13 +299,18 @@ function PaletteBody({
       label={t("inputLabel")}
       value={value}
       onValueChange={setSelected}
+      onKeyDown={(event) => {
+        if (moves.has(event.key)) setMoved(true);
+        // Not handled by cmdk then.
+        if (event.key === "Enter" && waiting) event.preventDefault();
+      }}
     >
       <CommandInput
         ref={inputRef}
         value={text}
         onValueChange={type}
         placeholder={t("placeholder")}
-        maxLength={200}
+        maxLength={maxQueryLength}
       >
         {loading && (
           <Spinner aria-hidden="true" className="text-muted-foreground" />
@@ -280,6 +320,7 @@ function PaletteBody({
             type="button"
             variant="ghost"
             size="icon"
+            onKeyDown={keepEnter}
             className="size-7 flex-none text-muted-foreground hover:text-foreground max-md:size-10"
           >
             <XIcon aria-hidden="true" />
@@ -288,7 +329,14 @@ function PaletteBody({
         </Dialog.Close>
       </CommandInput>
 
-      <Status state={state} onRetry={() => type(text)} />
+      <Status
+        state={state}
+        onRetry={() => {
+          // The button goes away with the message.
+          inputRef.current?.focus();
+          type(text);
+        }}
+      />
 
       <CommandList
         label={t("results")}
@@ -430,6 +478,7 @@ function Status({
           variant="outline"
           size="sm"
           className="flex-none"
+          onKeyDown={keepEnter}
           onClick={action.run}
         >
           {action.label}

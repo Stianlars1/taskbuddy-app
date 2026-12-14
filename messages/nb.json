@@ -196,7 +196,7 @@
     "found": "{count, plural, one {# treff} other {# treff}}",
     "none": "Ingen treff på «{query}».",
     "busy": "Søket er opptatt akkurat nå. Prøv igjen om litt.",
-    "unavailable": "Søket tok for lang tid og ble stoppet. Prøv å søke etter noe annet.",
+    "unavailable": "Søket tok for lang tid og ble stoppet. Prøv igjen, eller søk etter noe mer bestemt.",
     "failed": "Søket virker ikke akkurat nå. Prøv igjen om litt.",
     "retry": "Prøv igjen",
     "signedOut": "Du er logget ut.",

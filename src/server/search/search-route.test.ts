@@ -246,6 +246,25 @@ describe("searchRoute", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("is not signed out when only the renewal failed: the API is away", async () => {
+    const renewable = request(
+      JSON.stringify({ q: "x" }),
+      {},
+      "tb_refresh=refresh-token-value",
+    );
+    expect(await read(await searchRoute(renewable, "en"))).toEqual({
+      status: 502,
+      body: { status: "failed" },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("answers under the app's locales only", async () => {
+    const { status } = await read(await searchRoute(ask("x"), "_vercel"));
+    expect(status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("is never cached", async () => {
     api(Response.json([]));
     const response = await searchRoute(ask("x"), "en");

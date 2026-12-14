@@ -196,7 +196,7 @@
     "found": "{count, plural, one {# result} other {# results}}",
     "none": "No results for “{query}”.",
     "busy": "Search is busy right now. Try again in a moment.",
-    "unavailable": "The search took too long and was stopped. Try searching for something else.",
+    "unavailable": "The search took too long and was stopped. Try again, or search for something more specific.",
     "failed": "Search is not working right now. Try again in a moment.",
     "retry": "Try again",
     "signedOut": "You are signed out.",

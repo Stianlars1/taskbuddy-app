@@ -196,7 +196,8 @@ content, not a `<main>` of its own. The 404 and `(app)/error.tsx` show inside th
   starts from the same choice (`sidebar-state.tsx`).
 - Nothing in the frame changes state by itself right after hydration. Such a change reaches the parts of the page that
   are still on their way from the server, and React then throws away their HTML and renders them again. Keep it so:
-  read what only the browser knows in the first render, or when the user does something.
+  read what only the browser knows in the first render, or when the user does something. The one exception is the
+  search button's shortcut hint (⌘ or Ctrl), which has nothing under it.
 - `src/components/ui/sidebar.tsx` comes from the shadcn CLI and is changed by hand where a comment says `By hand`:
   no cookie, the sheet and the desktop sidebar are both rendered and CSS picks one, the sheet's name is a prop, the
   focus goes back to what had it before the sheet or else to the button that opens it, and a tooltip opens only beside a
@@ -231,11 +232,13 @@ Cmd/Ctrl+K (not from inside a text field) or the button in the bar opens the sea
 The API finds the tasks (`GET /api/v2/search`): every board, every status but Deleted.
 
 - The browser asks `POST /{locale}/task-search` (`src/server/search/search-route.ts`), which asks the API with the
-  session's token. It is a route and not a server action because Next runs a page's server actions one at a time and
-  cannot stop one: a slow search would hold back the next one, and a card being moved. The query is in the body, so it
-  stays out of addresses and logs.
-- `src/lib/search/controller.ts` waits for a pause in the typing, stops the question before, shows only the answer to
-  the latest one, and asks once more when the API is busy (429).
+  session's token. It is a route and not a server action because Next runs a page's server actions one at a time: a
+  slow search would hold back a card being moved. It cannot use `withAccessToken`, which goes to sign-in, and follows
+  the same rules by hand. The query is in the body, so it stays out of this app's addresses; the API takes it in its own.
+- `src/lib/search/controller.ts` waits for a pause in the typing, has one search on its way at a time (the API runs one
+  per user), shows only the answer to the latest query, and asks once more when the API is busy (429).
+- A request is never aborted, not even when the palette closes: it may have renewed the session, and then its answer is
+  the only one that carries the new tokens.
 - A hit opens on the board the user is on when the task is on it, else on the board with the lowest id.
 - The palette opens a task through `src/components/task/open-task.ts`, where the panel on the page comes first: it asks
   about changes that are not saved, and takes its own entry off the history. Go the same way from anything else outside

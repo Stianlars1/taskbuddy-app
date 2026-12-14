@@ -18,12 +18,12 @@ export type SearchState =
   | { kind: "failed"; query: string }
   | { kind: "signedOut" };
 
-export type Ask = (query: string, signal: AbortSignal) => Promise<SearchAnswer>;
+export type Ask = (query: string) => Promise<SearchAnswer>;
 
 export type SearchController = {
   /** What is typed now. */
   type: (text: string) => void;
-  /** Stops what is on its way; nothing more is shown. */
+  /** Nothing more is asked or shown. */
   stop: () => void;
 };
 
@@ -34,10 +34,15 @@ export const retryMs = 600;
 
 /**
  * Sends the query typed last, `debounceMs` after the last key, and shows only
- * its answer: a new key aborts the request on its way, and an answer that still
- * comes for an older query is dropped. A 429 (the API runs as many searches as
- * it takes) sends the latest query once more after `retryMs`; a second 429 is
- * shown as busy.
+ * its answer: one for an older query is dropped. One search at a time: the API
+ * runs one per user, so the latest query waits for the one on its way.
+ *
+ * A request on its way is never aborted. The gate may have renewed the session
+ * for it, and then its answer is the only one that carries the new tokens to
+ * the browser: the old refresh token is spent.
+ *
+ * A 429 (all users' searches together are as many as the API runs) sends the
+ * latest query once more after `retryMs`; a second 429 is shown as busy.
  */
 export function searchController({
   ask,
@@ -49,15 +54,16 @@ export function searchController({
   // Counts every key: an answer is shown only while its count is the last one.
   let turn = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let request: AbortController | null = null;
+  // A request is on its way, and what to send when it is answered.
+  let asking = false;
+  let waiting: (() => void) | null = null;
   let hits: Hit[] | null = null;
   let stopped = false;
 
   function cancel() {
     if (timer !== null) clearTimeout(timer);
     timer = null;
-    request?.abort();
-    request = null;
+    waiting = null;
   }
 
   function settle(state: SearchState) {
@@ -67,17 +73,25 @@ export function searchController({
 
   async function send(query: string, mine: number, retried: boolean) {
     timer = null;
-    const controller = new AbortController();
-    request = controller;
+    if (asking) {
+      waiting = () => void send(query, mine, retried);
+      return;
+    }
+    asking = true;
     let answer: SearchAnswer;
     try {
-      answer = await ask(query, controller.signal);
+      answer = await ask(query);
     } catch {
-      // An abort is ours, and only happens for an older turn.
       answer = { status: "failed" };
     }
-    if (mine !== turn || stopped || controller.signal.aborted) return;
-    request = null;
+    asking = false;
+    if (mine !== turn) {
+      // Nobody waits for this answer, but a newer query may wait its turn.
+      const next = waiting;
+      waiting = null;
+      next?.();
+      return;
+    }
     switch (answer.status) {
       case "found":
         return settle(
