@@ -125,7 +125,5 @@ test("the palette finds tasks through the API's search and opens one", async ({
   await expect(options.nth(0)).toContainText("Kvasir forside");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/en/boards/${boardId}?task=${byTitle}`);
-  await expect(page.getByRole("dialog")).toHaveAccessibleName(
-    "Kvasir forside",
-  );
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("Kvasir forside");
 });
