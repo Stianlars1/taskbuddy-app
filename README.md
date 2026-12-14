@@ -32,8 +32,9 @@ finding is a false positive, add its fingerprint to a `.gitleaksignore` in a pul
 - `react/button-has-type`: a `<button>` without a type inside a form submits the form.
 - `new Date(` and `.toISOString(` are only allowed in `src/lib/date`. A due date is a calendar day and
   must not pass through a time zone.
-- `fetch` is only allowed in `src/server/api`, which is the one way to talk to the API, and in
-  `src/server/recaptcha/verify.ts`, which asks Google about a sign-up.
+- `fetch` is only allowed in `src/server/api`, which is the one way to talk to the API, in
+  `src/server/recaptcha/verify.ts`, which asks Google about a sign-up, and in `src/components/search/ask.ts`, the
+  browser's one call, which asks the app's own search route.
 
 ## Environment
 
@@ -223,6 +224,22 @@ content, not a `<main>` of its own. The 404 and `(app)/error.tsx` show inside th
   (`src/lib/board/view.ts`), so the lanes render the same in the browser. A tag's colour is a hash of its name over the
   design's eight tag tones: the API has no colour for a tag.
 - Dates are calendar days ("YYYY-MM-DD") in `src/lib/date/calendar.ts`, the one module where `Date` may be constructed.
+
+## Search
+
+Cmd/Ctrl+K (not from inside a text field) or the button in the bar opens the search palette (`src/components/search`).
+The API finds the tasks (`GET /api/v2/search`): every board, every status but Deleted.
+
+- The browser asks `POST /{locale}/task-search` (`src/server/search/search-route.ts`), which asks the API with the
+  session's token. It is a route and not a server action because Next runs a page's server actions one at a time and
+  cannot stop one: a slow search would hold back the next one, and a card being moved. The query is in the body, so it
+  stays out of addresses and logs.
+- `src/lib/search/controller.ts` waits for a pause in the typing, stops the question before, shows only the answer to
+  the latest one, and asks once more when the API is busy (429).
+- A hit opens on the board the user is on when the task is on it, else on the board with the lowest id.
+- The palette opens a task through `src/components/task/open-task.ts`, where the panel on the page comes first: it asks
+  about changes that are not saved, and takes its own entry off the history. Go the same way from anything else outside
+  the board that opens a task.
 
 ## Before changing framework code
 
