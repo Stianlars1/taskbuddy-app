@@ -262,7 +262,12 @@ test.describe("the shell", () => {
     await page.keyboard.press("Enter");
     await expect(main(page)).toBeFocused();
 
-    // Backwards from the page: the bar's button, then the sidebar from its foot.
+    // Backwards from the page: the bar's buttons (search, then the sidebar's),
+    // then the sidebar from its foot.
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      page.getByRole("button", { name: "Search tasks" }),
+    ).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(toggle(page)).toBeFocused();
     // Enter does nothing before the page has hydrated: try again.

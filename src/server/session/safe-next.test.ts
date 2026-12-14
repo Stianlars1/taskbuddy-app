@@ -151,13 +151,15 @@ describe("other values are refused", () => {
 
   it.each([
     "/en/sign-out",
+    "/en/task-search",
+    "/nb/task-search/",
     "/nb/sign-out/",
     "/en/sign-out?x=1",
     "/EN/sign-out",
     "/en/%73ign-out",
     "/en/boards/../sign-out",
     "/sign-out",
-  ])("the address that signs out, which has no page: %s", (value) => {
+  ])("an address that only takes a POST, which has no page: %s", (value) => {
     expect(safeNext(value)).toBeNull();
   });
 });

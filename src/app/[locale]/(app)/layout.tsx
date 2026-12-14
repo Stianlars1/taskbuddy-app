@@ -1,5 +1,7 @@
-import { getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
 
+import { SearchPalette } from "@/components/search/search-palette";
 import { SignOutForm } from "@/components/session/sign-out-form";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import {
@@ -16,10 +18,12 @@ import {
 export default async function AppLayout({
   children,
 }: LayoutProps<"/[locale]">) {
-  const [t, logout] = await Promise.all([
-    getTranslations("Shell"),
-    getTranslations("Buttons.logout"),
-  ]);
+  const [t, logout, { SearchPalette: search, Board: board }] =
+    await Promise.all([
+      getTranslations("Shell"),
+      getTranslations("Buttons.logout"),
+      getMessages(),
+    ]);
 
   return (
     <>
@@ -34,6 +38,22 @@ export default async function AppLayout({
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background px-2">
             <SidebarToggle label={t("toggleSidebar")} />
+            {/* The palette is rendered in the browser too: it gets its texts,
+                and the board's words for a status, a priority and a date. */}
+            <NextIntlClientProvider
+              messages={{
+                SearchPalette: search,
+                Board: {
+                  status: board.status,
+                  priority: board.priority,
+                  due: board.due,
+                },
+              }}
+            >
+              <div className="ml-auto flex items-center">
+                <SearchPalette />
+              </div>
+            </NextIntlClientProvider>
             {/* The menu with sign-out needs scripts. With JavaScript off this
                 button is the way out; with it on, neither the browser nor React
                 makes anything of what is in here, also when the scripts did not

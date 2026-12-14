@@ -32,6 +32,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { addressWithTask } from "@/lib/task/url";
 import { cn } from "@/lib/utils";
 
+import { opensThroughPanel, type TaskTarget } from "./open-task";
+
 // The board's task panel. Which task it shows is in the address (`?task=12`),
 // read on the server, which renders the panel's contents. A click shows the
 // panel at once, with a placeholder until the server's contents arrive.
@@ -52,10 +54,15 @@ type UnsavedChanges = {
 
 const UnsavedContext = createContext<UnsavedChanges | null>(null);
 
+/** Why the panel asks whether to drop unsaved changes. */
+type Asking =
+  | { why: "close" | "back" }
+  | { why: "open"; target: TaskTarget; go: () => void };
+
 /**
  * For the panel's form: while `dirty`, closing the panel (the close button,
- * Escape, the scrim, the browser's Back) asks first, and so does leaving the
- * page.
+ * Escape, the scrim, the browser's Back) asks first, and so does opening
+ * another task from the search and leaving the page.
  */
 export function useUnsavedChanges(dirty: boolean): {
   discardAndClose: () => void;
@@ -102,13 +109,22 @@ export function TaskPanel({
   // True when the panel was opened here: closing goes back to the address
   // before it, so the browser's Back does not open it again.
   const openedHere = useRef(false);
+  useEffect(
+    // The page is left. Next keeps it, hidden, with this: a task that is open
+    // when it is shown again may have been opened from another page. (Not when
+    // Back closes the panel: after Forward the board is still the one before.)
+    () => () => {
+      openedHere.current = false;
+    },
+    [],
+  );
   // Closed by going back: closed at once, before the address has changed.
   const [closedTask, setClosedTask] = useState<string | null>(null);
   // The card the panel was opened from, to give the focus back to.
   const [cardTask, setCardTask] = useState(task);
-  // Asking whether to drop unsaved changes: the panel was about to close, or
-  // Back was pressed.
-  const [asking, setAsking] = useState<"close" | "back" | null>(null);
+  // Asking whether to drop unsaved changes: the panel was about to close, Back
+  // was pressed, or the search is to open another task.
+  const [asking, setAsking] = useState<Asking | null>(null);
   const [addressTask, setAddressTask] = useState(task);
   if (addressTask !== task) {
     // The address changed (Back, Forward, a link): it says what is open, and
@@ -128,8 +144,7 @@ export function TaskPanel({
   const [lastBody, setLastBody] = useState<ReactNode>(open ? body : null);
   if (open && body !== lastBody) setLastBody(body);
 
-  // Changes in the panel's form that are not saved, and why the panel asks
-  // whether to drop them: it was about to close, or Back was pressed.
+  // Whether the panel's form holds changes that are not saved.
   const [dirty, setDirty] = useState(false);
   // A save that lands while the question is open leaves nothing to drop.
   if (!dirty && asking !== null) setAsking(null);
@@ -178,7 +193,7 @@ export function TaskPanel({
       // as Back would have without the entry.
       if (guarded.current) {
         guarded.current = false;
-        if (dirtyNow.current) setAsking("back");
+        if (dirtyNow.current) setAsking({ why: "back" });
         else void closeRef.current();
       }
     }
@@ -212,15 +227,40 @@ export function TaskPanel({
 
   /** Closes the panel, or asks first while there are unsaved changes. */
   function requestClose() {
-    if (dirty) setAsking("close");
+    if (dirty) setAsking({ why: "close" });
     else void close();
   }
 
-  /** Drops the changes and closes the panel, as the user chose. */
+  /** Drops the changes, and closes the panel or opens the other task. */
   function discard() {
     setAsking(null);
     setDirty(false);
-    void close();
+    if (asking?.why === "open") void openOther(asking.target, asking.go);
+    else void close();
+  }
+
+  /** A task to open from the search: asks first, as closing does. */
+  function requestOpen(target: TaskTarget, go: () => void) {
+    // The task that is open stays as it is, with its changes.
+    if (open && target.onThisBoard && shown === String(target.taskId)) return;
+    if (open && dirty) setAsking({ why: "open", target, go });
+    else void openOther(target, go);
+  }
+
+  async function openOther(target: TaskTarget, go: () => void) {
+    // The entry for unsaved changes goes first: left under the new one, the
+    // next Back would be taken for a Back from it.
+    await dropGuard();
+    // Over an open panel the entry before is another task, which closing must
+    // not open again.
+    openedHere.current = !open && target.onThisBoard;
+    setClosedTask(null);
+    startNavigation(() => {
+      // The placeholder takes the form's place at once, so nothing more is
+      // typed into it. Without a panel another board's is not shown here.
+      if (open || target.onThisBoard) show(String(target.taskId));
+      go();
+    });
   }
 
   /** Keeps the panel open with its changes. */
@@ -251,13 +291,20 @@ export function TaskPanel({
   }
 
   const context = useMemo(() => ({ openTask }), [openTask]);
-  // The latest `discard` and `close`, behind functions that stay the same.
+  // The latest of these, behind functions that stay the same.
   const discardRef = useRef(discard);
   const closeRef = useRef(close);
+  const requestOpenRef = useRef(requestOpen);
   useEffect(() => {
     discardRef.current = discard;
     closeRef.current = close;
+    requestOpenRef.current = requestOpen;
   });
+  useEffect(
+    () => opensThroughPanel((target, go) => requestOpenRef.current(target, go)),
+    [],
+  );
+  const content = useRef<HTMLDivElement>(null);
   const unsaved = useMemo(
     () => ({ setDirty, discardAndClose: () => discardRef.current() }),
     [],
@@ -270,6 +317,7 @@ export function TaskPanel({
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
           <Dialog.Content
+            ref={content}
             aria-describedby={undefined}
             // The panel itself takes the focus, so it is read from its title;
             // Tab goes on to the close button.
@@ -305,6 +353,7 @@ export function TaskPanel({
               open={asking !== null}
               onKeep={keepEditing}
               onDiscard={discard}
+              onClosed={() => content.current?.focus()}
             />
           </Dialog.Content>
         </Dialog.Portal>
@@ -318,15 +367,24 @@ function DiscardPrompt({
   open,
   onKeep,
   onDiscard,
+  onClosed,
 }: {
   open: boolean;
   onKeep: () => void;
   onDiscard: () => void;
+  onClosed: () => void;
 }) {
   const t = useTranslations("TaskPanel.edit.discard");
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onKeep()}>
-      <AlertDialogContent size="sm">
+      <AlertDialogContent
+        size="sm"
+        // No button opened it, so there is none to give the focus back to.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onClosed();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{t("title")}</AlertDialogTitle>
           <AlertDialogDescription>{t("body")}</AlertDialogDescription>

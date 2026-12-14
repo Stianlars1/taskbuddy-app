@@ -1,6 +1,7 @@
 import "server-only";
 
 import { type Locale, routing } from "@/i18n/routing";
+import { searchPath } from "@/lib/search/path";
 import { signOutPath } from "@/lib/sign-out-path";
 
 /** Where signed-out people are sent, under the locale. */
@@ -72,11 +73,15 @@ export function placeOf(pathname: string): Place {
 }
 
 /**
- * True for a path nobody is sent to after signing in: an auth page, or the
- * address that signs out, which has no page. Also without a locale: next-intl
+ * True for a path nobody is sent to after signing in: an auth page, or an
+ * address that only takes a POST (signing out, the search) and has no page. Also without a locale: next-intl
  * adds one and ends at the same place.
  */
 export function leadsNowhereSignedIn(pathname: string): boolean {
   const { rest } = splitLocale(canonicalPath(pathname) ?? pathname);
-  return isAuthPath(rest) || isSignOutPath(rest);
+  return (
+    isAuthPath(rest) ||
+    isSignOutPath(rest) ||
+    withoutLastSlash(rest) === searchPath
+  );
 }

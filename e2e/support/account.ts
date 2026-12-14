@@ -48,7 +48,8 @@ export async function existingAccount(
  * `taskReadFails` reading one task fails (500), and the board does not. With
  * `busyPatches` that many of the next task patches are refused (409
  * TASK_BUSY), with `heldMoves` that many of the next moves (409
- * BOARD_CHANGED).
+ * BOARD_CHANGED). The `search` knobs make the search busy, too slow, or late
+ * for one query.
  */
 export async function inStub(
   request: APIRequestContext,
@@ -58,6 +59,12 @@ export async function inStub(
     late?: number;
     heldCreates?: number;
     taskReadFails?: boolean;
+    /** How many of the next searches are refused with 429 SEARCH_BUSY. */
+    searchBusy?: number;
+    /** While true, every search is stopped with 503 SEARCH_UNAVAILABLE. */
+    searchUnavailable?: boolean;
+    /** A search for exactly `q` takes `ms` milliseconds; null for none. */
+    searchLate?: { q: string; ms: number } | null;
     busyPatches?: number;
     heldMoves?: number;
   } = {},
