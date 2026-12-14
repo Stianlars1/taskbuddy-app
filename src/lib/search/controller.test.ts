@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type Ask,
   debounceMs,
+  giveUpMs,
   retryMs,
   searchController,
+  type SearchLine,
   type SearchState,
 } from "./controller";
 import type { Hit, SearchAnswer } from "./schema";
@@ -30,12 +32,13 @@ function pending() {
   return { ask, calls };
 }
 
-function setup() {
+function setup(line?: SearchLine) {
   const { ask, calls } = pending();
   const states: SearchState[] = [];
   const controller = searchController({
     ask,
     show: (state) => states.push(state),
+    line,
   });
   return { controller, calls, states, last: () => states.at(-1) };
 }
@@ -76,7 +79,7 @@ describe("searchController", () => {
     controller.type("alph");
     await vi.advanceTimersByTimeAsync(debounceMs);
     controller.type("alpha");
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(debounceMs);
     expect(calls.map(({ query }) => query)).toEqual(["al"]);
 
     // Its answer is for an older query: not shown, and "alph" is skipped.
@@ -84,7 +87,7 @@ describe("searchController", () => {
       status: "found",
       hits: [hitOf(1, "Alpha"), hitOf(2, "Alpine")],
     });
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(0);
     expect(last()).toEqual({ kind: "loading", query: "alpha", hits: null });
     expect(calls.map(({ query }) => query)).toEqual(["al", "alpha"]);
     calls[1].answer({ status: "found", hits: [hitOf(1, "Alpha")] });
@@ -105,6 +108,48 @@ describe("searchController", () => {
     await vi.runAllTimersAsync();
     expect(states.some((state) => state.kind === "found")).toBe(false);
     expect(calls.map(({ query }) => query)).toEqual(["al", "alp"]);
+  });
+
+  it("waits for the search of the palette before it, and not for its answer's sake", async () => {
+    const line: SearchLine = { current: null };
+    const first = setup(line);
+    first.controller.type("slow");
+    await vi.advanceTimersByTimeAsync(debounceMs);
+    first.controller.stop();
+
+    const second = setup(line);
+    second.controller.type("fast");
+    await vi.advanceTimersByTimeAsync(debounceMs);
+    expect(second.calls).toHaveLength(0);
+    first.calls[0].answer({ status: "found", hits: [hitOf(1, "Slow")] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(second.calls.map(({ query }) => query)).toEqual(["fast"]);
+    expect(second.last()).toEqual({
+      kind: "loading",
+      query: "fast",
+      hits: null,
+    });
+  });
+
+  it("gives up on a search that gets no answer, and sends the next", async () => {
+    const { controller, calls, last } = setup();
+    controller.type("lost");
+    await vi.advanceTimersByTimeAsync(debounceMs + giveUpMs);
+    expect(last()).toEqual({ kind: "failed", query: "lost" });
+
+    controller.type("lost again");
+    await vi.advanceTimersByTimeAsync(debounceMs);
+    controller.type("next");
+    await vi.advanceTimersByTimeAsync(giveUpMs);
+    expect(calls.map(({ query }) => query)).toEqual([
+      "lost",
+      "lost again",
+      "next",
+    ]);
+    // The first answer after all: nobody asks for it any more.
+    calls[0].answer({ status: "found", hits: [hitOf(1, "Lost")] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(last()).toEqual({ kind: "loading", query: "next", hits: null });
   });
 
   it("keeps the hits it shows while it asks for the next query", async () => {

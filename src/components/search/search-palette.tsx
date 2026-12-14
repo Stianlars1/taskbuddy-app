@@ -28,6 +28,7 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import { isTextEntry } from "@/lib/keyboard";
 import {
   type SearchController,
+  type SearchLine,
   type SearchState,
   searchController,
 } from "@/lib/search/controller";
@@ -111,6 +112,8 @@ export function SearchPalette() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   // What had the focus before: the button, or where the key was pressed.
   const before = useRef<Element | null>(null);
+  // The search on its way: it outlives the palette it was typed in.
+  const line = useRef<SearchLine["current"]>(null);
   // Closed to open a task: the focus is the panel's.
   const leaving = useRef(false);
 
@@ -180,6 +183,7 @@ export function SearchPalette() {
           <Dialog.Title className="sr-only">{t("title")}</Dialog.Title>
           <PaletteBody
             inputRef={inputRef}
+            line={line}
             onClose={() => setOpen(false)}
             onLeave={() => {
               leaving.current = true;
@@ -205,10 +209,12 @@ function firstValue(hits: Hit[] | null, actions: string[]): string {
 /** Made when the palette opens, and gone when it closes. */
 function PaletteBody({
   inputRef,
+  line,
   onClose,
   onLeave,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
+  line: SearchLine;
   onClose: () => void;
   onLeave: () => void;
 }) {
@@ -225,10 +231,11 @@ function PaletteBody({
     const made = searchController({
       ask: (query) => askSearch(locale, query),
       show: setState,
+      line,
     });
     controller.current = made;
     return () => made.stop();
-  }, [locale]);
+  }, [locale, line]);
 
   const hits = hitsOf(state);
   const query = "query" in state ? state.query : "";
@@ -300,7 +307,10 @@ function PaletteBody({
       value={value}
       onValueChange={setSelected}
       onKeyDown={(event) => {
-        if (moves.has(event.key)) setMoved(true);
+        // While a word is being composed (an IME) the keys are its own.
+        if (moves.has(event.key) && !event.nativeEvent.isComposing) {
+          setMoved(true);
+        }
         // Not handled by cmdk then.
         if (event.key === "Enter" && waiting) event.preventDefault();
       }}
@@ -441,6 +451,7 @@ function Status({
       break;
     case "unavailable":
       message = t("unavailable");
+      action = { label: t("retry"), run: onRetry };
       break;
     case "failed":
       message = t("failed");

@@ -27,10 +27,22 @@ export type SearchController = {
   stop: () => void;
 };
 
+/**
+ * The search on its way, if any: its end, whatever it is. Kept by whoever makes
+ * the controllers, so that a palette opened again waits for the search of the
+ * one before it.
+ */
+export type SearchLine = { current: Promise<unknown> | null };
+
 /** After the last key, before a query is sent. */
 export const debounceMs = 200;
 /** After a 429, before the same query is sent again (once). */
 export const retryMs = 600;
+/**
+ * A search with no answer by then has failed, and the next one may go. The API
+ * stops a search after 2 s, so this is a connection that hangs.
+ */
+export const giveUpMs = 10_000;
 
 /**
  * Sends the query typed last, `debounceMs` after the last key, and shows only
@@ -39,31 +51,31 @@ export const retryMs = 600;
  *
  * A request on its way is never aborted. The gate may have renewed the session
  * for it, and then its answer is the only one that carries the new tokens to
- * the browser: the old refresh token is spent.
+ * the browser: the old refresh token is spent. After `giveUpMs` it is no longer
+ * waited for, and may still be answered.
  *
- * A 429 (all users' searches together are as many as the API runs) sends the
- * latest query once more after `retryMs`; a second 429 is shown as busy.
+ * A 429 (another tab's search, or as many searches as the API runs for all
+ * users together) sends the latest query once more after `retryMs`; a second 429
+ * is shown as busy.
  */
 export function searchController({
   ask,
   show,
+  line = { current: null },
 }: {
   ask: Ask;
   show: (state: SearchState) => void;
+  line?: SearchLine;
 }): SearchController {
   // Counts every key: an answer is shown only while its count is the last one.
   let turn = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  // A request is on its way, and what to send when it is answered.
-  let asking = false;
-  let waiting: (() => void) | null = null;
   let hits: Hit[] | null = null;
   let stopped = false;
 
   function cancel() {
     if (timer !== null) clearTimeout(timer);
     timer = null;
-    waiting = null;
   }
 
   function settle(state: SearchState) {
@@ -71,27 +83,32 @@ export function searchController({
     show(state);
   }
 
+  /** Asks, as the search on its way. Never rejects, and ends in `giveUpMs`. */
+  function askInLine(query: string): Promise<SearchAnswer> {
+    const failed: SearchAnswer = { status: "failed" };
+    const asked = new Promise<SearchAnswer>((resolve) => {
+      const limit = setTimeout(() => resolve(failed), giveUpMs);
+      void ask(query)
+        .catch(() => failed)
+        .then((answer) => {
+          clearTimeout(limit);
+          resolve(answer);
+        });
+    }).then((answer) => {
+      line.current = null;
+      return answer;
+    });
+    line.current = asked;
+    return asked;
+  }
+
   async function send(query: string, mine: number, retried: boolean) {
     timer = null;
-    if (asking) {
-      waiting = () => void send(query, mine, retried);
-      return;
-    }
-    asking = true;
-    let answer: SearchAnswer;
-    try {
-      answer = await ask(query);
-    } catch {
-      answer = { status: "failed" };
-    }
-    asking = false;
-    if (mine !== turn) {
-      // Nobody waits for this answer, but a newer query may wait its turn.
-      const next = waiting;
-      waiting = null;
-      next?.();
-      return;
-    }
+    // Several may wait here; only the query typed last goes on.
+    while (line.current) await line.current;
+    if (mine !== turn) return;
+    const answer = await askInLine(query);
+    if (mine !== turn) return;
     switch (answer.status) {
       case "found":
         return settle(

@@ -117,6 +117,27 @@ describe("SearchPalette", () => {
     expect(mocks.setTheme).toHaveBeenCalledOnce();
   });
 
+  it("forgets a move when more is typed, and does not count an IME's keys", async () => {
+    mocks.ask.mockResolvedValue(found(hitOf(1, "First"), hitOf(2, "Second")));
+    const field = await openPalette();
+    type(field, "x");
+    await screen.findByRole("option", { name: /First/ });
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    type(field, "xy");
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(field, { key: "ArrowDown", isComposing: true });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("offers to try again after a search that took too long", async () => {
+    mocks.ask.mockResolvedValue({ status: "unavailable" });
+    type(await openPalette(), "x");
+    expect(
+      await screen.findByRole("button", { name: "Try again" }),
+    ).toBeTruthy();
+  });
+
   it("lists a task on no board, and does not open it", async () => {
     mocks.ask.mockResolvedValue(
       found(hitOf(1, "Homeless", []), hitOf(2, "Housed")),
