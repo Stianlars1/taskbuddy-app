@@ -109,13 +109,10 @@ export function TaskPanel({
   // True when the panel was opened here: closing goes back to the address
   // before it, so the browser's Back does not open it again.
   const openedHere = useRef(false);
-  useEffect(() => {
-    // Closed, also by the browser's Back.
-    if (task === null) openedHere.current = false;
-  }, [task]);
   useEffect(
     // The page is left. Next keeps it, hidden, with this: a task that is open
-    // when it is shown again was opened from somewhere else.
+    // when it is shown again may have been opened from another page. (Not when
+    // Back closes the panel: after Forward the board is still the one before.)
     () => () => {
       openedHere.current = false;
     },

@@ -105,6 +105,10 @@ test("the palette finds tasks through the API's search and opens one", async ({
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/en");
 
+  // The shortcut's keys are shown by the browser alone: the key works by then.
+  await expect(
+    page.getByRole("banner").locator("[data-slot=kbd]").first(),
+  ).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   await palette.getByRole("combobox", { name: "Search tasks" }).fill("kvasir");
