@@ -3,9 +3,9 @@
 import {
   Clock,
   Globe,
-  KeyRound,
+  Lock,
   type LucideIcon,
-  SunMoon,
+  Sun,
   Tag,
   TriangleAlert,
   UserRound,
@@ -18,8 +18,8 @@ import { sectionId, type SettingsSection, settingsSections } from "./sections";
 
 const icons: Record<SettingsSection, LucideIcon> = {
   profile: UserRound,
-  password: KeyRound,
-  appearance: SunMoon,
+  password: Lock,
+  appearance: Sun,
   language: Globe,
   timeZone: Clock,
   tags: Tag,
