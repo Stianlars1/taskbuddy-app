@@ -49,7 +49,11 @@ async function mount(shown: string | null) {
   );
 }
 
-const saved = (zone: string): ZoneRouteAnswer => ({ status: "saved", zone });
+const saved = (zone: string): ZoneRouteAnswer => ({
+  status: "saved",
+  zone,
+  mode: "AUTO",
+});
 
 describe("TimeZoneReport", () => {
   it("reports once, and leaves a page counted in the zone in use", async () => {

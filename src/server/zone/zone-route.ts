@@ -134,7 +134,11 @@ export async function zoneRoute(
     browser: zone,
   };
   const now = resolveZone({ saved, browser: zone, stored: null });
-  const response = answer(200, { status: "saved", zone: now });
+  const response = answer(200, {
+    status: "saved",
+    zone: now,
+    mode: saved.mode,
+  });
   writeSavedZone(response.cookies, saved);
   return response;
 }

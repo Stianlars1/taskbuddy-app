@@ -15,7 +15,7 @@ function keys(value: unknown, prefix = ""): string[] {
 
 // Carried over from the old app, where the English text is missing. Remove the
 // entry when the key is added to en.json (or dropped from nb.json).
-const onlyInNorwegian = ["SettingsPage.security.password.savingChanges"];
+const onlyInNorwegian: string[] = [];
 
 describe("message catalogs", () => {
   it("have the same keys in English and Norwegian", () => {

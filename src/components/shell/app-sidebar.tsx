@@ -44,6 +44,7 @@ export async function AppSidebar() {
   const userTexts: UserMenuTexts = {
     account: shell("account"),
     language: language("trigger"),
+    settings: shell("settings"),
     signOut: logout("title"),
     theme: {
       trigger: theme("trigger"),

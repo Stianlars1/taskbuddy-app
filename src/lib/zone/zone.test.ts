@@ -7,6 +7,7 @@ import {
   isTimeZone,
   readBrowserZone,
   readSavedZone,
+  manualStart,
   resolveZone,
   savedZoneValue,
 } from "./zone";
@@ -174,5 +175,27 @@ describe("resolveZone", () => {
       fallbackTimeZone,
     );
     expect(fallbackTimeZone).toBe("Europe/Oslo");
+  });
+});
+
+describe("manualStart", () => {
+  it("starts AUTO from the browser's zone, not the API's AUTO zone", () => {
+    expect(
+      manualStart({ mode: "AUTO", zone: "UTC" }, "Pacific/Pago_Pago"),
+    ).toBe("Pacific/Pago_Pago");
+    expect(manualStart({ mode: "AUTO", zone: "Europe/Oslo" }, null)).toBe(
+      "Europe/Oslo",
+    );
+  });
+
+  it("keeps a picked zone, and takes the browser's when nothing is known", () => {
+    expect(
+      manualStart(
+        { mode: "MANUAL", zone: "Pacific/Kiritimati" },
+        "Pacific/Pago_Pago",
+      ),
+    ).toBe("Pacific/Kiritimati");
+    expect(manualStart(null, "Pacific/Pago_Pago")).toBe("Pacific/Pago_Pago");
+    expect(manualStart(null, null)).toBeNull();
   });
 });

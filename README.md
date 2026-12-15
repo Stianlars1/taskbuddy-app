@@ -230,7 +230,7 @@ content, not a `<main>` of its own. The 404 and `(app)/error.tsx` show inside th
 
 "Today" on the board, in the panel, in the board's filter and in the search is counted in the user's zone
 (`src/lib/zone/zone.ts`, `boardToday` in `src/lib/board/time-zone.ts`). The API keeps it (`/api/v2/time-zone`): AUTO
-follows the browser's zone, MANUAL is a zone the user picked (in the old app's settings, until v2 has its own).
+follows the browser's zone, MANUAL is a zone the user picked (Settings, Tidssone).
 
 - The browser reports its zone once per page load, and again when the tab comes back with another zone, to the app's
   route `POST /{locale}/time-zone` (`src/server/zone/zone-route.ts`: this site only, JSON, a small body), which calls
@@ -254,6 +254,14 @@ follows the browser's zone, MANUAL is a zone the user picked (in the old app's s
   cannot load the page again (no session storage), the report's refresh corrects the day.
 - With no zone saved, the render asks `GET /api/v2/time-zone`, so a picked zone is right on the first page too. When
   nothing is known (the API away, no cookies) the zone is Europe/Oslo.
+- Settings (`src/components/settings/time-zone.tsx`) saves a choice through a server action
+  (`src/server/zone/choose-action.ts`: `PUT /api/v2/time-zone`, then the `tb_zone` cookie) and tells the page's zone
+  store (`zoneChosen`, `src/components/zone/zone-state.ts`), so the next page the app shows counts in it with no reload.
+  "Automatisk" saves AUTO with the browser's zone; "Velg selv" keeps the zone in use, now picked, and the list changes it.
+- The travel notice (`src/components/zone/travel-notice.tsx`, rule in `src/lib/zone/travel.ts`): in MANUAL, when the
+  browser's zone counts another time now than the picked one (not only another id: Oslo and Stockholm never differ), it
+  offers "Bytt til <the browser's zone>" (saved as MANUAL) or "Behold <the picked one>". Keeping is remembered in this
+  browser for that pair (localStorage `tb-zone-kept`); picking a zone in Settings counts as keeping it.
 - The browser tests run with the browser in Europe/Oslo (`timezoneId` in the Playwright configs);
   `e2e/time-zone.spec.ts` tries other zones. Kiritimati (UTC+14) and Pago Pago (UTC-11) never have the same day, so a
   test that pairs them shows the zone at any hour.

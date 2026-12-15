@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, CircleUser, LogOut } from "lucide-react";
+import { ChevronsUpDown, CircleUser, LogOut, Settings } from "lucide-react";
 
 import { LanguageOptions } from "@/components/i18n/language-switcher";
 import { useSignOut } from "@/components/session/use-sign-out";
@@ -23,11 +23,14 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Link } from "@/i18n/navigation";
 
 export type UserMenuTexts = {
   /** Names the button, with the user's name and address after it. */
   account: string;
   language: string;
+  /** The link to the Settings page. */
+  settings: string;
   signOut: string;
   theme: ThemeToggleLabels;
 };
@@ -37,7 +40,7 @@ export type Identity = { name: string; email: string; initials: string };
 
 /**
  * The button at the foot of the sidebar and its menu: who is signed in, the
- * language, the theme and signing out. Without `user` (the API is away) the
+ * language, the theme, Settings and signing out. Without `user` (the API is away) the
  * rest is still there.
  */
 export function UserMenu({
@@ -49,7 +52,7 @@ export function UserMenu({
 }) {
   // Posts a form of its own, so it does not matter that this menu closes.
   const { signOut } = useSignOut();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
 
   // A user without a name is called by the address, which is enough to say once.
   const address = user && user.email !== user.name ? user.email : null;
@@ -104,6 +107,21 @@ export function UserMenu({
             <DropdownMenuSeparator />
             <ThemeOptions labels={texts.theme} titled />
             <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              {/* No prefetch when the menu opens: with an expired access
+                  cookie it would renew the session just as the user signs
+                  out below, and a new pair could outlive the sign-out. */}
+              <Link
+                href="/settings"
+                prefetch={false}
+                // On a phone the menu is inside the sidebar's sheet, which
+                // stays open across pages: close it, as its other links do.
+                onClick={() => setOpenMobile(false)}
+              >
+                <Settings aria-hidden="true" />
+                {texts.settings}
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => signOut()}>
               <LogOut aria-hidden="true" />
               {texts.signOut}

@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import type { ZoneAnswer } from "@/lib/zone/zone";
+import type { ZoneAnswer, ZoneMode } from "@/lib/zone/zone";
 
 import { apiRequest } from "./client";
 
@@ -37,6 +37,25 @@ export function reportBrowserZone(
     method: "PUT",
     token: accessToken,
     body: { timeZone },
+    schema: zoneAnswerSchema,
+  });
+}
+
+/**
+ * The user's choice (`PUT /api/v2/time-zone`): MANUAL with the zone they
+ * picked, or AUTO with the browser's zone, which the API then follows. An id
+ * the API does not know is a `validation` error (400), and nothing is changed.
+ */
+export function chooseTimeZone(
+  accessToken: string,
+  timeZoneMode: ZoneMode,
+  timeZone: string,
+): Promise<ZoneAnswer> {
+  return apiRequest({
+    path: "/api/v2/time-zone",
+    method: "PUT",
+    token: accessToken,
+    body: { timeZoneMode, timeZone },
     schema: zoneAnswerSchema,
   });
 }

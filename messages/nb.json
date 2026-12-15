@@ -315,7 +315,8 @@
     "account": "Konto",
     "home": "Hjem",
     "boards": "Tavler",
-    "noBoards": "Ingen tavler ennå."
+    "noBoards": "Ingen tavler ennå.",
+    "settings": "Innstillinger"
   },
   "PageError": {
     "title": "Noe er galt hos oss.",
@@ -443,7 +444,6 @@
       }
     }
   },
-
   "Taskboard": {
     "header": {
       "title": "Mine oppgaver",
@@ -456,7 +456,6 @@
       },
       "createTask": "Opprett"
     },
-
     "filter": {
       "CREATED": "Opprettet",
       "PENDING": "Venter",
@@ -476,7 +475,6 @@
     },
     "emptyState": "Slipp oppgaver her"
   },
-
   "CreateDashboard": {
     "header": {
       "title": "Opprett nytt dashboard",
@@ -492,7 +490,6 @@
     },
     "create_dashboard": "Nytt dashboard"
   },
-
   "UpdateDashboard": {
     "header": {
       "title": "Oppdater dashboard",
@@ -512,19 +509,16 @@
     },
     "create_dashboard": "Oppdater dashboard"
   },
-
   "Buttons": {
     "logout": {
       "title": "Logg ut",
       "loadingTitle": "Logger ut..."
     },
-
     "login": {
       "title": "Logg inn",
       "loadingTitle": "Logger inn..."
     }
   },
-
   "Create-task": {
     "header": {
       "title": "Opprett oppgave",
@@ -576,7 +570,6 @@
       "loadingTitle": "Oppretter.."
     }
   },
-
   "Sidebar": {
     "Overview": "Oversikt",
     "Today": "I dag",
@@ -588,7 +581,6 @@
     "Logout": "Logg ut",
     "Tags": "Tagger"
   },
-
   "Categorized Todos": {
     "CREATED": "Opprettet",
     "PENDING": "Venter",
@@ -598,14 +590,12 @@
     "CANCELLED": "Avbrutt",
     "DELETED": "Slettet"
   },
-
   "TodayPage": {
     "header": {
       "title": "Oppgaver",
       "noTasksTitle": "Ingen oppgaver med frist i dag",
       "description": "Klikk på en oppgave for å se flere detaljer."
     },
-
     "taskViewer": {
       "task": "Oppgave",
       "placeholderTitle": "Gi oppgaven en tittel..",
@@ -630,12 +620,10 @@
       "formDashboardSelectDescription": "Velg dashboard(ene) oppgaven tilhører"
     }
   },
-
   "taskCard": {
     "due": "Frist",
     "updated": "Oppdatert"
   },
-
   "Search": {
     "placeholder": "Søk etter oppgaver",
     "close": "Close",
@@ -646,74 +634,10 @@
     "filterTags": "Tagger",
     "noResults": "Ingen treff på søket"
   },
-
-  "SettingsPage": {
-    "header": {
-      "title": "Innstillinger"
-    },
-    "tabs": {
-      "Profile": "Profil",
-      "Security": "Sikkerhet",
-      "Preferences": "Preferanser"
-    },
-
-    "profile": {
-      "firstname": {
-        "label": "Fornavn",
-        "placeholder": "Skriv inn et nytt fornavn.."
-      },
-      "lastname": {
-        "label": "Etternavn",
-        "placeholder": "Skriv inn et nytt etternavn.."
-      },
-      "email": {
-        "label": "Email",
-        "placeholder": "Skriv inn en ny e-post adresse"
-      },
-      "lastUpdated": {
-        "label": "Sist oppdatert"
-      },
-      "userUpdatedSuccessfully": "Brukeren ble oppdatert",
-      "emailConflict": "E-posten er allerede i bruk"
-    },
-
-    "security": {
-      "password": {
-        "title": "Endre passord",
-        "description": "Skriv inn ditt nåværende passord og deretter ditt nye passord.",
-        "currentPassword": {
-          "label": "Nåværende passord",
-          "placeholder": "Skriv inn ditt nåværende passord"
-        },
-        "newPassword": {
-          "label": "Nytt passord",
-          "placeholder": "Skriv inn ditt nye passord"
-        },
-        "confirmPassword": {
-          "label": "Bekreft passord",
-          "placeholder": "Bekreft ditt nye passord"
-        },
-        "passwordUpdatedSuccessfully": "Passordet ble oppdatert",
-        "updateSuccess": "Oppdatert",
-        "passwordSameAsCurrent": "Det nye passordet kan ikke være det samme som det nåværende passordet",
-        "passwordsDoNotMatch": "Passordene stemmer ikke overens",
-        "incorrectPassword": "Nåværende passord er feil",
-        "userNotFound": "Brukeren ble ikke funnet",
-        "savingChanges": "Lagrer.."
-      }
-    },
-
-    "preferences": {
-      "title": "Preferanser",
-      "language": "Språk",
-      "savePreferences": "Lagre",
-      "savingPreferences": "Lagrer..",
-      "preferencesSaved": "Preferanser lagret"
-    }
-  },
-
   "TagsPage": {
-    "header": { "title": "Finn oppgaver etter tagger" },
+    "header": {
+      "title": "Finn oppgaver etter tagger"
+    },
     "tags": {
       "title": "Dine tagger"
     },
@@ -722,7 +646,6 @@
       "placeholder": "Søk etter tagger"
     }
   },
-
   "general": {
     "tasks": {
       "total_tasks": "Antall oppgaver",
@@ -744,7 +667,6 @@
         "selectStatus": "Velg status",
         "label": "Status"
       },
-
       "CREATION": {
         "messages": {
           "UNSAVED_CHANGES": "Du har ulagrede endringer. Vil du forlate siden uten å lagre?"
@@ -753,7 +675,6 @@
       "loading_tasks": "Laster oppgaver..",
       "loading_dashboard": "Laster dashboard.."
     },
-
     "buttons": {
       "save": "Lagre",
       "cancel": "Avbryt",
@@ -765,23 +686,65 @@
       "loading": "Laster.."
     }
   },
-
   "DashboardsPage": {
     "title": "Mine dashboard"
   },
-
-  "DeleteAccount": {
-    "header": {
-      "title": "Slett konto",
-      "description": "Er du sikker på at du vil slette kontoen din? Denne handlingen kan ikke angres. Alle dine oppgaver og dashboards vil bli slettet permanent."
+  "Settings": {
+    "title": "Innstillinger",
+    "description": "Profilen din, passordet og hvordan TaskBuddy ser ut.",
+    "sections": "Innstillinger",
+    "soon": "Kommer snart",
+    "profile": {
+      "title": "Profil",
+      "description": "Navnet og bildet vises på oppgavene du har ansvaret for.",
+      "soon": "Her kan du snart endre navnet, e-postadressen og bildet ditt."
     },
-    "form": {
-      "label": "Skriv inn passordet ditt for å bekrefte",
-      "placeholder": "Passord",
-      "submit": "Slett konto",
-      "loadingSubmit": "Sletter konto...",
-      "cancel": "Avbryt",
-      "passwordIncorrect": "Passordet er feil"
+    "password": {
+      "title": "Passord",
+      "description": "Minst 8 tegn, med en bokstav og et tall. Du blir logget ut på andre enheter.",
+      "soon": "Her kan du snart bytte passordet."
+    },
+    "appearance": {
+      "title": "Utseende",
+      "description": "Velg lyst eller mørkt, eller la TaskBuddy følge systemet. Lagres med en gang.",
+      "light": "Lyst",
+      "dark": "Mørkt",
+      "system": "Som systemet"
+    },
+    "language": {
+      "title": "Språk",
+      "description": "Gjelder menyer, knapper og datoer. Innholdet ditt endres ikke."
+    },
+    "timeZone": {
+      "title": "Tidssone",
+      "description": "Bestemmer hvilken dag som er i dag, og når noe forfaller.",
+      "auto": "Automatisk",
+      "autoHint": "Følger enheten din. Nå: {zone}.",
+      "manual": "Velg selv",
+      "manualHint": "Dagene telles i tidssonen du velger, også på reise.",
+      "pick": "Tidssone",
+      "search": "Søk etter by eller tidssone",
+      "empty": "Fant ingen tidssone.",
+      "saved": "Lagret. Dagene telles nå i {zone}-tid.",
+      "invalid": "TaskBuddy kjenner ikke denne tidssonen ennå. Velg en annen.",
+      "failed": "Fikk ikke lagret tidssonen. Prøv igjen."
+    },
+    "tags": {
+      "title": "Tagger",
+      "description": "Nytt navn og farge gjelder på tvers av tavlene.",
+      "soon": "Her kan du snart gi taggene nytt navn og farge, eller slette dem."
+    },
+    "account": {
+      "title": "Konto",
+      "description": "Logg ut overalt, eller slett kontoen.",
+      "soon": "Her kan du snart logge ut på alle enheter eller slette kontoen."
+    },
+    "travel": {
+      "title": "Er du på reise?",
+      "text": "Enheten din er i {here}-tid, men dagene telles i {picked}-tid, som du valgte.",
+      "switch": "Bytt til {here}",
+      "keep": "Behold {picked}",
+      "failed": "Fikk ikke byttet tidssone. Prøv igjen."
     }
   }
 }

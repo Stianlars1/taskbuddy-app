@@ -96,7 +96,11 @@ describe("zoneRoute", () => {
         auth: `Bearer ${token}`,
       },
     ]);
-    expect(body).toEqual({ status: "saved", zone: "America/New_York" });
+    expect(body).toEqual({
+      status: "saved",
+      zone: "America/New_York",
+      mode: "AUTO",
+    });
     expect(saved).toMatch(
       /^tb_zone=AUTO%7CAmerica%252FNew_York%7CAmerica%252FNew_York; Path=\/; Expires=[^;]+; Max-Age=2592000; HttpOnly; SameSite=lax$/,
     );
@@ -118,7 +122,7 @@ describe("zoneRoute", () => {
           ),
         )
       ).body,
-    ).toEqual({ status: "saved", zone: "Europe/Oslo" });
+    ).toEqual({ status: "saved", zone: "Europe/Oslo", mode: "AUTO" });
   });
 
   it("keeps a picked zone, and answers it", async () => {
@@ -132,7 +136,11 @@ describe("zoneRoute", () => {
         "en",
       ),
     );
-    expect(body).toEqual({ status: "saved", zone: "Asia/Tokyo" });
+    expect(body).toEqual({
+      status: "saved",
+      zone: "Asia/Tokyo",
+      mode: "MANUAL",
+    });
     expect(saved).toContain(
       "tb_zone=MANUAL%7CAsia%252FTokyo%7CEurope%252FOslo;",
     );
@@ -161,7 +169,11 @@ describe("zoneRoute", () => {
       "GET /api/v2/time-zone",
     ]);
     // The picked zone, not the browser's.
-    expect(body).toEqual({ status: "saved", zone: "Europe/Oslo" });
+    expect(body).toEqual({
+      status: "saved",
+      zone: "Europe/Oslo",
+      mode: "MANUAL",
+    });
     expect(saved).toContain(
       "tb_zone=MANUAL%7CEurope%252FOslo%7CAmerica%252FCiudad_Juarez;",
     );
@@ -185,7 +197,11 @@ describe("zoneRoute", () => {
       "PUT /api/v2/time-zone/browser",
       "GET /api/v2/time-zone",
     ]);
-    expect(body).toEqual({ status: "saved", zone: "America/Ciudad_Juarez" });
+    expect(body).toEqual({
+      status: "saved",
+      zone: "America/Ciudad_Juarez",
+      mode: "AUTO",
+    });
     expect(saved).toContain(
       "tb_zone=AUTO%7CAmerica%252FCiudad_Juarez%7CAmerica%252FCiudad_Juarez;",
     );

@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { browserZone, reloadKey, writeBrowserZone } from "./browser-zone";
 import { reportZone } from "./report";
 import { zoneAnswered } from "./shown-zone";
+import { zoneReported } from "./zone-state";
 
 // Once per document: the zone last reported, saved or failed. Not per page: a
 // move inside the app does not report, and a report that failed (the API
@@ -44,6 +45,7 @@ export function TimeZoneReport() {
           // Without storage the script before paint does not reload either.
         }
         zoneAnswered(answer.zone);
+        zoneReported({ zone: answer.zone, mode: answer.mode });
       } finally {
         busy = false;
         // The zone changed while this report was on its way: report the new

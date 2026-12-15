@@ -13,6 +13,7 @@ vi.mock("@/server/session/current-user", () => ({ getCurrentUser }));
 const texts: UserMenuTexts = {
   account: "Account",
   language: "Language",
+  settings: "Settings",
   signOut: "Logout",
   theme: { trigger: "Theme", light: "Light", dark: "Dark", system: "System" },
 };
