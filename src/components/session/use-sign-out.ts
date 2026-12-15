@@ -3,6 +3,7 @@
 import { useLocale } from "next-intl";
 
 import { getPathname } from "@/i18n/navigation";
+import { deletedNotice } from "@/lib/sign-in-notice";
 import { signOutPath } from "@/lib/sign-out-path";
 
 // Signing out is a POST that the browser sends by itself, from a form, with and
@@ -47,16 +48,27 @@ export function useSignOutPost() {
 export function useSignOut() {
   const { action, leave } = useSignOutPost();
 
-  function signOut(): void {
+  function post(after?: typeof deletedNotice): void {
     leave();
     const form = document.createElement("form");
     form.method = "post";
     form.action = action;
     form.hidden = true;
+    if (after) {
+      const field = document.createElement("input");
+      field.type = "hidden";
+      field.name = "after";
+      field.value = after;
+      form.append(field);
+    }
     document.body.append(form);
     // Sends no `submit` event, and React does not come between.
     form.submit();
   }
 
-  return { signOut };
+  return {
+    signOut: () => post(),
+    /** After the account is deleted: sign-in then says so. */
+    signOutDeleted: () => post(deletedNotice),
+  };
 }

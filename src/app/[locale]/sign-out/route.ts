@@ -8,5 +8,15 @@ export async function POST(
   request: NextRequest,
   { params }: RouteContext<"/[locale]/sign-out">,
 ) {
-  return signOut(request.headers, (await params).locale);
+  // A form may say why the user leaves (`after`); a body that is no form
+  // says nothing, and the user is signed out all the same.
+  const form = await request.formData().catch(() => null);
+  return signOut(
+    {
+      headers: request.headers,
+      cookies: request.cookies,
+      after: form?.get("after") ?? undefined,
+    },
+    (await params).locale,
+  );
 }

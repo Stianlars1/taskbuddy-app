@@ -365,3 +365,76 @@ describe("no secret in an error", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("the v2 error's names", () => {
+  it("keeps the code and data.reason of a v2 error", async () => {
+    answer(
+      400,
+      JSON.stringify({
+        success: false,
+        code: "VALIDATION_FAILED",
+        message: "The request is not valid.",
+        data: { field: "newPassword", reason: "TOO_SHORT" },
+      }),
+      "application/json",
+    );
+    const error = await failure(anything());
+    expect(error).toMatchObject({
+      kind: "validation",
+      status: 400,
+      code: "VALIDATION_FAILED",
+      reason: "TOO_SHORT",
+    });
+  });
+
+  it.each([
+    ["a code in lower case", { code: "incorrect_password" }, undefined],
+    [
+      "a code that is a sentence",
+      { code: "Wrong password, try hunter2" },
+      undefined,
+    ],
+    ["a code that is not text", { code: 403 }, undefined],
+    [
+      "a reason that is not a name",
+      { code: "X", data: { reason: "too short" } },
+      "X",
+    ],
+  ])("drops %s", async (_, body, code) => {
+    answer(403, JSON.stringify(body), "application/json");
+    const error = await failure(anything());
+    expect(error.code).toBe(code);
+    expect(error.reason).toBeUndefined();
+  });
+
+  it("has none for an error that is not JSON, or from a failing server", async () => {
+    answer(403, "INCORRECT_PASSWORD", "text/plain");
+    expect((await failure(anything())).code).toBeUndefined();
+    answer(500, JSON.stringify({ code: "INTERNAL_ERROR" }), "application/json");
+    expect((await failure(anything())).code).toBeUndefined();
+  });
+
+  it("are not printed with the error", async () => {
+    answer(
+      403,
+      JSON.stringify({ code: "INCORRECT_PASSWORD" }),
+      "application/json",
+    );
+    const error = await failure(anything());
+    expect(error.message).toBe("API call failed: refused (HTTP 403)");
+  });
+});
+
+describe("an answer with no content", () => {
+  it("is null for a 204", async () => {
+    answer(204, null);
+    await expect(
+      apiRequest({ path: "/api/x", method: "POST", schema: z.null() }),
+    ).resolves.toBeNull();
+  });
+
+  it("is still a wrong answer for a 200", async () => {
+    answer(200, "");
+    expect((await failure(anything())).kind).toBe("invalid_response");
+  });
+});

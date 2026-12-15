@@ -21,13 +21,26 @@ export type ApiErrorKind =
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number | undefined;
+  /**
+   * The v2 API's name for the error (`INCORRECT_PASSWORD`), when it sent one.
+   * A name, never a value from the request: only upper-case words pass.
+   */
+  readonly code: string | undefined;
+  /** `data.reason` of a v2 error (`TOO_SHORT`), checked like `code`. */
+  readonly reason: string | undefined;
   // Private, so that a log or `JSON.stringify` of the error leaves it out: what
   // the API writes is for the page that asked, and is not known beforehand.
   readonly #serverMessage: string | undefined;
 
   constructor(
     kind: ApiErrorKind,
-    options: { status?: number; serverMessage?: string; cause?: unknown } = {},
+    options: {
+      status?: number;
+      serverMessage?: string;
+      code?: string;
+      reason?: string;
+      cause?: unknown;
+    } = {},
   ) {
     // The message never holds a request or response body: they can carry
     // passwords and tokens. The same goes for `cause`, which a log prints too.
@@ -40,6 +53,8 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.kind = kind;
     this.status = options.status;
+    this.code = options.code;
+    this.reason = options.reason;
     this.#serverMessage = options.serverMessage;
   }
 

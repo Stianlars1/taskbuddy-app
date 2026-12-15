@@ -20,8 +20,10 @@ type ApiRequest<Schema extends z.ZodType> = {
   body?: unknown;
   /** Access token, sent as a Bearer token. */
   token?: string;
-  /** The shape a 2xx answer must have. */
+  /** The shape a 2xx answer must have. An empty 204 is read as `null`. */
   schema: Schema;
+  /** How long to wait for the answer. Default 10 s. */
+  timeoutMs?: number;
 };
 
 const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
@@ -59,6 +61,22 @@ const httpPhrases = new Set(
   Object.values(STATUS_CODES).map((phrase) => phrase?.toLowerCase()),
 );
 
+/** A v2 error's name (`INCORRECT_PASSWORD`): upper-case words, nothing else. */
+const codePattern = /^[A-Z][A-Z0-9_]{0,63}$/;
+const asCode = (value: unknown) =>
+  typeof value === "string" && codePattern.test(value) ? value : undefined;
+
+/** What a v2 error body names: `{ code, data: { reason } }`. */
+function namesIn(body: unknown): { code?: string; reason?: string } {
+  if (typeof body !== "object" || body === null) return {};
+  const { code, data } = body as Record<string, unknown>;
+  const reason =
+    typeof data === "object" && data !== null
+      ? (data as Record<string, unknown>).reason
+      : undefined;
+  return { code: asCode(code), reason: asCode(reason) };
+}
+
 /** The text in a JSON error body, whichever of the known shapes it has. */
 function messageIn(body: unknown): unknown {
   if (typeof body !== "object" || body === null) return undefined;
@@ -95,25 +113,32 @@ function sentSecrets(token: string | undefined, body: unknown): string[] {
  * catches a plain copy, not every altered one: what keeps these words out of the
  * logs is that `ApiError` does not print them.
  */
-async function serverMessageOf(
+async function errorBodyOf(
   response: Response,
   sent: string[],
-): Promise<string | undefined> {
+): Promise<{ serverMessage?: string; code?: string; reason?: string }> {
   // What a failing server or gateway says is about its insides.
-  if (response.status >= 500) return undefined;
+  if (response.status >= 500) return {};
 
   let message: unknown;
+  let names: { code?: string; reason?: string } = {};
   try {
     const text = await response.text();
     if ((response.headers.get("content-type") ?? "").includes("json")) {
-      message = messageIn(JSON.parse(text));
+      const body: unknown = JSON.parse(text);
+      message = messageIn(body);
+      names = namesIn(body);
     } else if (!text.trimStart().startsWith("<")) {
       // An HTML error page from a gateway is not a message for people.
       message = text;
     }
   } catch {
-    return undefined;
+    return {};
   }
+  return { ...names, serverMessage: serverMessageIn(message, sent) };
+}
+
+function serverMessageIn(message: unknown, sent: string[]): string | undefined {
   if (typeof message !== "string") return undefined;
   // Before it is cut, which could leave half a password at the end.
   const whole = message;
@@ -129,6 +154,7 @@ export async function apiRequest<Schema extends z.ZodType>({
   body,
   token,
   schema,
+  timeoutMs: timeout = timeoutMs,
 }: ApiRequest<Schema>): Promise<z.output<Schema>> {
   const base = apiBaseUrl();
   // Joined as text: resolved as a link, a path could name another host.
@@ -151,7 +177,7 @@ export async function apiRequest<Schema extends z.ZodType>({
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(timeout),
     });
   } catch (cause) {
     throw new ApiError("network", { cause });
@@ -160,7 +186,7 @@ export async function apiRequest<Schema extends z.ZodType>({
   if (!response.ok) {
     throw new ApiError(kindOf(response.status), {
       status: response.status,
-      serverMessage: await serverMessageOf(response, sentSecrets(token, body)),
+      ...(await errorBodyOf(response, sentSecrets(token, body))),
     });
   }
 
@@ -172,7 +198,8 @@ export async function apiRequest<Schema extends z.ZodType>({
   }
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    // No content is no value: `null`, for a schema that expects it.
+    data = response.status === 204 && text === "" ? null : JSON.parse(text);
   } catch {
     // No cause: the error of JSON.parse quotes the text, which can hold tokens.
     throw new ApiError("invalid_response", { status: response.status });
