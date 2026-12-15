@@ -18,7 +18,8 @@ const refreshCookie = "__Host-tb_refresh";
 async function sessionCookies(context: BrowserContext) {
   return Object.fromEntries(
     (await context.cookies())
-      .filter(({ name }) => name.includes("tb_"))
+      // The tokens, not the time zone's cookies (src/lib/zone).
+      .filter(({ name }) => /tb_(access|refresh)$/.test(name))
       .map(({ name, value }) => [name, value]),
   );
 }
