@@ -125,7 +125,27 @@ describe("TimeZoneReport", () => {
     reportZone.mockResolvedValue({ status: "failed" });
     await act(() => mount("Pacific/Pago_Pago"));
     await act(async () => {});
+    // The tab comes back, in the same zone: no report until the next document.
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    }
     expect(reportZone).toHaveBeenCalledTimes(1);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("reports again after a failed report when the zone changed", async () => {
+    reportZone.mockResolvedValueOnce({ status: "signedOut" });
+    reportZone.mockResolvedValue(saved("Pacific/Pago_Pago"));
+    await act(() => mount(null));
+    zone = "Pacific/Pago_Pago";
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(reportZone.mock.calls).toEqual([
+      ["en", "Pacific/Kiritimati"],
+      ["en", "Pacific/Pago_Pago"],
+    ]);
   });
 });

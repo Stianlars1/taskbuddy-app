@@ -7,9 +7,11 @@ import { browserZone, reloadKey, writeBrowserZone } from "./browser-zone";
 import { reportZone } from "./report";
 import { zoneAnswered } from "./shown-zone";
 
-// Once per document: the zone last reported. Not per page: a move inside the
-// app does not report.
-let reported: string | null = null;
+// Once per document: the zone last reported, saved or not. Not per page: a
+// move inside the app does not report, and a report that failed (signed out,
+// the API down) is not sent again when the tab comes back in the same zone:
+// the next document tries again.
+let tried: string | null = null;
 let busy = false;
 
 /**
@@ -25,14 +27,14 @@ export function TimeZoneReport() {
   useEffect(() => {
     async function report() {
       const zone = browserZone();
-      if (zone === null || zone === reported || busy) return;
+      if (zone === null || zone === tried || busy) return;
       busy = true;
+      tried = zone;
       try {
         writeBrowserZone(zone);
         const answer = await reportZone(locale, zone);
         // Signed out or failed: the next document tries again.
         if (answer.status !== "saved") return;
-        reported = zone;
         try {
           window.sessionStorage.removeItem(reloadKey);
         } catch {
