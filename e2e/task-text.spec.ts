@@ -364,7 +364,10 @@ test.describe("the task's text", () => {
     page,
     request,
   }) => {
-    await openTask(page, request, { description: "x".repeat(100_001) });
+    // Words, not one unbroken word: see the test above.
+    const description = `${"word ".repeat(20_000)}x`;
+    expect(description).toHaveLength(100_001);
+    await openTask(page, request, { description });
     await expect(
       form(page).getByText("The text is too long to edit here."),
     ).toBeVisible();
