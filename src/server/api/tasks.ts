@@ -61,6 +61,8 @@ const changeKeys = [
   "priority",
   "assigneeId",
   "tags",
+  "content",
+  "description",
 ] as const;
 
 /**

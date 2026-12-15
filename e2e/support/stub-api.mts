@@ -44,6 +44,9 @@ type Account = {
   searching: boolean;
   /** How many of the next task patches are refused with 409 TASK_BUSY. */
   busyPatches: number;
+  /** How many of the next task patches are refused with 413, as one over
+   * 256 KB would be (a text of 100 000 characters of several bytes each). */
+  tooLargePatches: number;
   /** How many of the next moves are refused with 409 BOARD_CHANGED. */
   heldMoves: number;
   /** The bodies of the task patches, as sent, oldest first. */
@@ -795,7 +798,11 @@ async function answer(
     if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
     if (account.away) return void response.destroy();
     const text = await readText(request);
-    if (Buffer.byteLength(text) > taskPatchMaxBytes) {
+    if (
+      Buffer.byteLength(text) > taskPatchMaxBytes ||
+      account.tooLargePatches > 0
+    ) {
+      account.tooLargePatches = Math.max(0, account.tooLargePatches - 1);
       return fail(response, 413, "PAYLOAD_TOO_LARGE", {
         maxBytes: taskPatchMaxBytes,
       });
@@ -1029,6 +1036,10 @@ async function answer(
           ? { q: late.q, ms: late.ms }
           : null;
     }
+    // As the API does for a task patch over 256 KB (413).
+    if (typeof body.tooLargePatches === "number") {
+      account.tooLargePatches = body.tooLargePatches;
+    }
     // As the API does when another write holds the task (TASK_BUSY), or the
     // board (BOARD_CHANGED on a move), for too long.
     if (typeof body.busyPatches === "number") {
@@ -1160,6 +1171,7 @@ async function answer(
       searchLate: null,
       searching: false,
       busyPatches: 0,
+      tooLargePatches: 0,
       heldMoves: 0,
       patches: [],
       // The API makes one on sign-up. Not for an address that starts with

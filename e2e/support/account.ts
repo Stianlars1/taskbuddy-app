@@ -47,7 +47,8 @@ export async function existingAccount(
  * With `late` it takes that many milliseconds to tell who the user is. With
  * `taskReadFails` reading one task fails (500), and the board does not. With
  * `busyPatches` that many of the next task patches are refused (409
- * TASK_BUSY), with `heldMoves` that many of the next moves (409
+ * TASK_BUSY), with `tooLargePatches` that many with 413 (too large), with
+ * `heldMoves` that many of the next moves (409
  * BOARD_CHANGED). The `search` knobs make the search busy, too slow, or late
  * for one query.
  */
@@ -66,6 +67,7 @@ export async function inStub(
     /** A search for exactly `q` takes `ms` milliseconds; null for none. */
     searchLate?: { q: string; ms: number } | null;
     busyPatches?: number;
+    tooLargePatches?: number;
     heldMoves?: number;
   } = {},
 ): Promise<{ refreshes: number }> {

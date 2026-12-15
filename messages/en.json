@@ -160,6 +160,23 @@
       "overdue": "{date}, overdue",
       "date": "{date}"
     },
+    "text": {
+      "edit": "Edit description",
+      "placeholder": "Write a description…",
+      "toolbar": "Text formatting",
+      "bold": "Bold",
+      "italic": "Italic",
+      "heading": "Heading",
+      "bulletList": "Bulleted list",
+      "orderedList": "Numbered list",
+      "link": "Link",
+      "linkAddress": "Link address",
+      "linkInvalid": "Use a web address (https:// or http://) or mailto:.",
+      "linkApply": "Apply",
+      "linkRemove": "Remove link",
+      "imagesDropped": "{count, plural, one {# image} other {# images}} in the text {count, plural, one {is} other {are}} removed when you save it.",
+      "folded": "The old plain description is joined to the text when you save it."
+    },
     "description": {
       "heading": "Description",
       "empty": "No description.",
@@ -238,7 +255,7 @@
       "errors": {
         "invalid": "Something in the changes cannot be saved. Check the title.",
         "busy": "The task is being changed somewhere else. Nothing was saved; try again.",
-        "tooLarge": "The changes are too large to save.",
+        "tooLarge": "The changes are too large to save. Shorten the description; your text is still here.",
         "rejected": "The changes were not accepted. Nothing was saved.",
         "notFound": "The task no longer exists.",
         "failed": "The task could not be saved. Try again.",
@@ -246,7 +263,9 @@
         "statusFailed": "The other changes are saved. The status could not be changed; try again.",
         "statusOnlyChanged": "The status is not saved: the board was changed somewhere else. Try again.",
         "deleteChanged": "The board was changed somewhere else. Nothing was deleted; try again.",
-        "deleteFailed": "The task could not be deleted. Try again."
+        "deleteFailed": "The task could not be deleted. Try again.",
+        "textTooLong": "The description is too long to save: at most 100,000 characters. Your text is still here.",
+        "textInvalid": "The description holds something that cannot be saved. Your text is still here."
       },
       "discard": {
         "title": "Discard your changes?",

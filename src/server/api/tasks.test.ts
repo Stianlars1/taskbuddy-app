@@ -178,6 +178,16 @@ describe("patchTask", () => {
     });
   });
 
+  it("sends the text, and the description only as null beside it", async () => {
+    fetchMock.mockImplementation(async () => Response.json(task));
+    await patchTask("token", 40, { content: "<p>Hei</p>", description: null });
+    await patchTask("token", 40, { content: null });
+    expect(String(fetchMock.mock.calls[0][1].body)).toBe(
+      '{"content":"<p>Hei</p>","description":null}',
+    );
+    expect(String(fetchMock.mock.calls[1][1].body)).toBe('{"content":null}');
+  });
+
   it("never sends a key it does not know", async () => {
     fetchMock.mockResolvedValue(Response.json(task));
     await patchTask("token", 40, {
