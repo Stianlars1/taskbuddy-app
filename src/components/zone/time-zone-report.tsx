@@ -7,10 +7,10 @@ import { browserZone, reloadKey, writeBrowserZone } from "./browser-zone";
 import { reportZone } from "./report";
 import { zoneAnswered } from "./shown-zone";
 
-// Once per document: the zone last reported, saved or not. Not per page: a
-// move inside the app does not report, and a report that failed (signed out,
-// the API down) is not sent again when the tab comes back in the same zone:
-// the next document tries again.
+// Once per document: the zone last reported, saved or failed. Not per page: a
+// move inside the app does not report, and a report that failed (the API
+// down) is not sent again when the tab comes back in the same zone. A signed-
+// out answer is forgotten, so a sign-in in this document reports.
 let tried: string | null = null;
 let busy = false;
 
@@ -33,7 +33,10 @@ export function TimeZoneReport() {
       try {
         writeBrowserZone(zone);
         const answer = await reportZone(locale, zone);
-        // Signed out or failed: the next document tries again.
+        // Signed out: the report after the next sign-in, which can happen in
+        // this document, tries again. Failed: the next document, or another
+        // zone, tries again; a tab that comes back in the same zone does not.
+        if (answer.status === "signedOut") tried = null;
         if (answer.status !== "saved") return;
         try {
           window.sessionStorage.removeItem(reloadKey);

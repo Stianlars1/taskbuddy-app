@@ -135,6 +135,20 @@ describe("TimeZoneReport", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("reports again after a sign-in in the same document", async () => {
+    // The session ran out: signed out. The sign-in page and the way back to
+    // the app are moves inside the app, so the module keeps its state.
+    reportZone.mockResolvedValueOnce({ status: "signedOut" });
+    reportZone.mockResolvedValue(saved("Pacific/Kiritimati"));
+    const view = await act(() => mount(null));
+    view.unmount();
+    await act(() => mount(null));
+    expect(reportZone.mock.calls).toEqual([
+      ["en", "Pacific/Kiritimati"],
+      ["en", "Pacific/Kiritimati"],
+    ]);
+  });
+
   it("reports again after a failed report when the zone changed", async () => {
     reportZone.mockResolvedValueOnce({ status: "signedOut" });
     reportZone.mockResolvedValue(saved("Pacific/Pago_Pago"));
