@@ -93,6 +93,14 @@ test.describe("Tags in the task panel", () => {
     await expect(page.getByRole("option")).toHaveText(["Økonomi"]);
     await page.keyboard.press("Enter");
     await expect(chips(page)).toHaveText(["Design", "Kunde", "Økonomi"]);
+
+    // A name the task has, in another case: said so, not offered.
+    await addButton(page).click();
+    await field(page).fill("design");
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await expect(
+      page.getByText("The task has this tag already."),
+    ).toBeVisible();
   });
 
   test("nothing is added while the user's tags are read, so no second tag of another case", async ({

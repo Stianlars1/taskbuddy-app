@@ -76,10 +76,11 @@ export function TagField({
         const names = await tagSuggestionsAction(locale);
         setList(names ? { state: "read", names } : { state: "failed" });
       } catch (error) {
-        // A redirect (to sign-in) goes on; otherwise only typing is offered.
+        // Not left reading: the field takes what is typed, and the next open
+        // asks again. A redirect (to sign-in) goes on.
+        setList({ state: "failed" });
         unstable_rethrow(error);
         console.error("Reading the tags failed.", error);
-        setList({ state: "failed" });
       }
     })();
   }
@@ -97,11 +98,12 @@ export function TagField({
 
   const suggestions = tagSuggestions(known, tags, typed);
   const name = typed.trim();
+  const sameName = (one: string) =>
+    one.toLocaleLowerCase() === name.toLocaleLowerCase();
+  // Typed, and a tag the task has: said so, rather than offered.
+  const onTask = name !== "" && tags.some(sameName);
   // A name to make: typed, and not one of the user's tags in any case.
-  const offerNew =
-    !reading &&
-    name !== "" &&
-    !known.some((one) => one.toLocaleLowerCase() === name.toLocaleLowerCase());
+  const offerNew = !reading && name !== "" && !onTask && !known.some(sameName);
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1 py-1">
@@ -214,7 +216,13 @@ export function TagField({
                       {t("loading")}
                     </>
                   ) : (
-                    t(list.state === "failed" ? "unread" : "typeToAdd")
+                    t(
+                      onTask
+                        ? "problems.there"
+                        : list.state === "failed"
+                          ? "unread"
+                          : "typeToAdd",
+                    )
                   )}
                 </p>
               )}
