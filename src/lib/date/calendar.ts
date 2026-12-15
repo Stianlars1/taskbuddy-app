@@ -87,3 +87,11 @@ export function formatFullDay(day: CalendarDay, locale: string): string {
     year: "numeric",
   }).format(utcOf(day));
 }
+
+/** The day with the month written out: "8. desember 2026", "December 8, 2026". */
+export function formatLongDay(day: CalendarDay, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: "UTC",
+    dateStyle: "long",
+  }).format(utcOf(day));
+}

@@ -1,0 +1,163 @@
+import type { Metadata } from "next";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
+import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+
+import { Appearance } from "@/components/settings/appearance";
+import { Language } from "@/components/settings/language";
+import {
+  SettingsCard,
+  SettingsSectionBlock,
+  SoonCard,
+} from "@/components/settings/section";
+import {
+  type SettingsSection,
+  settingsSections,
+} from "@/components/settings/sections";
+import { SettingsNav } from "@/components/settings/settings-nav";
+import { TimeZoneSetting } from "@/components/settings/time-zone";
+import type { KnownZone } from "@/components/zone/zone-state";
+import { routing } from "@/i18n/routing";
+import { formatLongDay, todayIn } from "@/lib/date/calendar";
+import { isTimeZone } from "@/lib/zone/zone";
+import { isApiError } from "@/server/api/errors";
+import { getTimeZone } from "@/server/api/time-zone";
+import { withAccessToken } from "@/server/session/with-access-token";
+import { readZoneCookies } from "@/server/zone/cookies";
+import { currentTimeZone } from "@/server/zone/user-zone";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Settings");
+  return { title: t("title") };
+}
+
+// Settings, as the design's frame `Innstillinger`: a nav to the sections and
+// the sections, each its heading beside its card. Profil, Passord, Tagger and
+// Konto are filled by later changes and say so. Everything outside the
+// <Suspense> boundaries is made when the app is built: nothing about a user
+// may be put there.
+export default async function SettingsPage() {
+  const [t, { Settings: messages }] = await Promise.all([
+    getTranslations("Settings"),
+    getMessages(),
+  ]);
+  const titles = Object.fromEntries(
+    settingsSections.map((section) => [section, t(`${section}.title`)]),
+  ) as Record<SettingsSection, string>;
+  const section = (name: SettingsSection) => ({
+    section: name,
+    title: titles[name],
+    description: t(`${name}.description`),
+  });
+  const soon = (name: "profile" | "password" | "tags" | "account") => (
+    <SoonCard badge={t("soon")} text={t(`${name}.soon`)} />
+  );
+
+  return (
+    <div className="w-full p-4 md:px-10 md:py-8">
+      <div className="mb-6 md:mb-7">
+        <h1 className="text-2xl/9 font-semibold tracking-[-0.02em] md:text-[28px]">
+          {t("title")}
+        </h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          {t("description")}
+        </p>
+      </div>
+      <div className="grid max-w-[1040px] items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10">
+        <SettingsNav label={t("sections")} titles={titles} />
+        {/* The time-zone control is rendered in the browser too, with its texts. */}
+        <NextIntlClientProvider
+          messages={{ Settings: { timeZone: messages.timeZone } }}
+        >
+          <div className="min-w-0">
+            <SettingsSectionBlock {...section("profile")}>
+              {soon("profile")}
+            </SettingsSectionBlock>
+            <SettingsSectionBlock {...section("password")}>
+              {soon("password")}
+            </SettingsSectionBlock>
+            <SettingsSectionBlock {...section("appearance")}>
+              <SettingsCard>
+                <Appearance
+                  label="appearance-heading"
+                  names={{
+                    light: t("appearance.light"),
+                    dark: t("appearance.dark"),
+                    system: t("appearance.system"),
+                  }}
+                />
+              </SettingsCard>
+            </SettingsSectionBlock>
+            <SettingsSectionBlock {...section("language")}>
+              <SettingsCard>
+                <Suspense
+                  fallback={
+                    <Language label="language-heading" samples={null} />
+                  }
+                >
+                  <LanguageWithDates />
+                </Suspense>
+              </SettingsCard>
+            </SettingsSectionBlock>
+            <SettingsSectionBlock {...section("timeZone")}>
+              <SettingsCard>
+                <Suspense
+                  fallback={
+                    <TimeZoneSetting label="time-zone-heading" initial={null} />
+                  }
+                >
+                  <TimeZoneWithChoice />
+                </Suspense>
+              </SettingsCard>
+            </SettingsSectionBlock>
+            <SettingsSectionBlock {...section("tags")}>
+              {soon("tags")}
+            </SettingsSectionBlock>
+            <SettingsSectionBlock {...section("account")}>
+              {soon("account")}
+            </SettingsSectionBlock>
+          </div>
+        </NextIntlClientProvider>
+      </div>
+    </div>
+  );
+}
+
+/** The languages, each with today's date in the user's zone. Reads cookies. */
+async function LanguageWithDates() {
+  // Today depends on the request: not counted in a build or a prefetch.
+  await connection();
+  const today = todayIn(await currentTimeZone());
+  const samples = Object.fromEntries(
+    routing.locales.map((locale) => [locale, formatLongDay(today, locale)]),
+  ) as Record<(typeof routing.locales)[number], string>;
+  return <Language label="language-heading" samples={samples} />;
+}
+
+/**
+ * The zone and whether the user picked it, as the API has them now. When the
+ * API cannot answer, the saved zone's cookie says it, else nothing is marked
+ * until the browser's report has answered.
+ */
+async function TimeZoneWithChoice() {
+  // Asked of the API for the request: not in a build or a prefetch.
+  await connection();
+  let initial: KnownZone | null = null;
+  try {
+    const { timeZone, timeZoneMode } = await withAccessToken(getTimeZone);
+    if (isTimeZone(timeZone)) initial = { zone: timeZone, mode: timeZoneMode };
+  } catch (error) {
+    unstable_rethrow(error);
+    if (!isApiError(error)) throw error;
+    // The message names the kind and the status, not the token.
+    console.error(
+      `Settings are shown without the API's zone. ${error.message}`,
+    );
+    const { saved } = readZoneCookies(await cookies());
+    if (saved) initial = { zone: saved.zone, mode: saved.mode };
+  }
+  return <TimeZoneSetting label="time-zone-heading" initial={initial} />;
+}

@@ -295,7 +295,8 @@
     "account": "Account",
     "home": "Home",
     "boards": "Boards",
-    "noBoards": "No boards yet."
+    "noBoards": "No boards yet.",
+    "settings": "Settings"
   },
   "PageError": {
     "title": "Something is wrong on our side.",
@@ -454,23 +455,19 @@
     },
     "emptyState": "Drop tasks here"
   },
-
   "Buttons": {
     "logout": {
       "title": "Logout",
       "loadingTitle": "Logging out..."
     },
-
     "login": {
       "title": "Sign in",
       "loadingTitle": "Logging in..."
     }
   },
-
   "DashboardsPage": {
     "title": "Dashboards"
   },
-
   "CreateDashboard": {
     "header": {
       "title": "New board",
@@ -505,7 +502,6 @@
     },
     "create_dashboard": "Update dashboard"
   },
-
   "Create-task": {
     "header": {
       "title": "Create task",
@@ -557,7 +553,6 @@
       "loadingTitle": "Creating task..."
     }
   },
-
   "Sidebar": {
     "Overview": "Overview",
     "Today": "Today",
@@ -569,7 +564,6 @@
     "Logout": "Logout",
     "Tags": "Tags"
   },
-
   "Categorized Todos": {
     "CREATED": "Created",
     "PENDING": "Pending",
@@ -579,14 +573,12 @@
     "CANCELLED": "Cancelled",
     "DELETED": "Deleted"
   },
-
   "TodayPage": {
     "header": {
       "title": "Tasks",
       "noTasksTitle": "No tasks are due for today",
       "description": "Click on a task to view more details."
     },
-
     "taskViewer": {
       "task": "Task",
       "formTitle": "Title",
@@ -611,12 +603,10 @@
       "formDashboardSelectDescription": "Select the dashboard(s) the task belongs to"
     }
   },
-
   "taskCard": {
     "due": "Due",
     "updated": "Updated"
   },
-
   "Search": {
     "placeholder": "Search tasks",
     "close": "Close",
@@ -627,71 +617,10 @@
     "filterTags": "Tags",
     "noResults": "No search results found"
   },
-
-  "SettingsPage": {
-    "header": {
-      "title": "Settings"
-    },
-    "tabs": {
-      "Profile": "Profile",
-      "Security": "Security",
-      "Preferences": "Preferences"
-    },
-    "profile": {
-      "firstname": {
-        "label": "First name",
-        "placeholder": "Enter a first name"
-      },
-      "lastname": {
-        "label": "Last name",
-        "placeholder": "Enter a last name"
-      },
-      "email": {
-        "label": "Email",
-        "placeholder": "Enter an email"
-      },
-      "lastUpdated": {
-        "label": "Last updated"
-      },
-      "userUpdatedSuccessfully": "User updated successfully",
-      "emailConflict": "Email already in use"
-    },
-    "security": {
-      "password": {
-        "title": "Change password",
-        "description": "Enter your current password and a new password to change your password.",
-        "currentPassword": {
-          "label": "Current password",
-          "placeholder": "Enter your current password"
-        },
-        "newPassword": {
-          "label": "New password",
-          "placeholder": "Enter a new password"
-        },
-        "confirmPassword": {
-          "label": "Confirm password",
-          "placeholder": "Confirm your new password"
-        },
-        "passwordUpdatedSuccessfully": "Password updated successfully",
-        "updateSuccess": "Updated",
-        "passwordSameAsCurrent": "You cannot use the same password.",
-        "passwordsDoNotMatch": "Passwords do not match.",
-        "userNotFound": "User not found",
-        "incorrectPassword": "Current password is incorrect"
-      }
-    },
-
-    "preferences": {
-      "title": "Preferences",
-      "language": "Language",
-      "savePreferences": "Save",
-      "savingPreferences": "Saving..",
-      "preferencesSaved": "Preferences saved successfully"
-    }
-  },
-
   "TagsPage": {
-    "header": { "title": "Find tasks by tags" },
+    "header": {
+      "title": "Find tasks by tags"
+    },
     "tags": {
       "title": "Your tags"
     },
@@ -700,7 +629,6 @@
       "placeholder": "Search by tags"
     }
   },
-
   "general": {
     "tasks": {
       "total_tasks": "Total tasks",
@@ -741,19 +669,63 @@
       "loading": "Loading.."
     }
   },
-
-  "DeleteAccount": {
-    "header": {
-      "title": "Delete account",
-      "description": "Are you sure you want to delete your account? This action cannot be undone. All your tasks and dashboards will be deleted permanently."
+  "Settings": {
+    "title": "Settings",
+    "description": "Your profile, your password and how TaskBuddy looks.",
+    "sections": "Settings",
+    "soon": "Coming soon",
+    "profile": {
+      "title": "Profile",
+      "description": "Your name and picture are shown on the tasks you are responsible for.",
+      "soon": "You will soon be able to change your name, e-mail address and picture here."
     },
-    "form": {
-      "label": "Enter your password",
-      "placeholder": "Enter your password",
-      "submit": "Delete account",
-      "loadingSubmit": "Deleting account...",
-      "cancel": "Cancel",
-      "passwordIncorrect": "Password is incorrect"
+    "password": {
+      "title": "Password",
+      "description": "At least 8 characters, with a letter and a digit. You will be signed out on other devices.",
+      "soon": "You will soon be able to change your password here."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Choose light or dark, or let TaskBuddy follow your system. Saved at once.",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "language": {
+      "title": "Language",
+      "description": "Applies to menus, buttons and dates. Your content is not changed."
+    },
+    "timeZone": {
+      "title": "Time zone",
+      "description": "Decides which day is today, and when things are due.",
+      "auto": "Automatic",
+      "autoHint": "Follows your device. Now: {zone}.",
+      "manual": "Choose",
+      "manualHint": "Your days are counted in the zone you choose, also when you travel.",
+      "pick": "Time zone",
+      "choose": "Choose a time zone",
+      "search": "Search for a city or time zone",
+      "empty": "No time zone found.",
+      "saved": "Saved. Your days are now counted in {zone} time.",
+      "invalid": "TaskBuddy does not know this time zone yet. Choose another.",
+      "failed": "The time zone was not saved. Try again."
+    },
+    "tags": {
+      "title": "Tags",
+      "description": "A new name and colour apply across your boards.",
+      "soon": "You will soon be able to rename, recolour or delete your tags here."
+    },
+    "account": {
+      "title": "Account",
+      "description": "Sign out everywhere, or delete the account.",
+      "soon": "You will soon be able to sign out on every device or delete the account here."
+    },
+    "travel": {
+      "title": "Travelling?",
+      "text": "Your device is on {here} time, but your days are counted in {picked} time, which you chose.",
+      "switch": "Switch to {here}",
+      "keep": "Keep {picked}",
+      "failed": "The time zone was not switched. Try again."
     }
   }
 }

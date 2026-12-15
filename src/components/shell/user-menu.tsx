@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, CircleUser, LogOut } from "lucide-react";
+import { ChevronsUpDown, CircleUser, LogOut, Settings } from "lucide-react";
 
 import { LanguageOptions } from "@/components/i18n/language-switcher";
 import { useSignOut } from "@/components/session/use-sign-out";
@@ -23,11 +23,14 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Link } from "@/i18n/navigation";
 
 export type UserMenuTexts = {
   /** Names the button, with the user's name and address after it. */
   account: string;
   language: string;
+  /** The link to the Settings page. */
+  settings: string;
   signOut: string;
   theme: ThemeToggleLabels;
 };
@@ -37,7 +40,7 @@ export type Identity = { name: string; email: string; initials: string };
 
 /**
  * The button at the foot of the sidebar and its menu: who is signed in, the
- * language, the theme and signing out. Without `user` (the API is away) the
+ * language, the theme, Settings and signing out. Without `user` (the API is away) the
  * rest is still there.
  */
 export function UserMenu({
@@ -104,6 +107,12 @@ export function UserMenu({
             <DropdownMenuSeparator />
             <ThemeOptions labels={texts.theme} titled />
             <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/settings">
+                <Settings aria-hidden="true" />
+                {texts.settings}
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => signOut()}>
               <LogOut aria-hidden="true" />
               {texts.signOut}

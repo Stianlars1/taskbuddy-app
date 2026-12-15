@@ -9,6 +9,7 @@ import {
   SidebarToggle,
 } from "@/components/shell/sidebar-state";
 import { TimeZoneReport } from "@/components/zone/time-zone-report";
+import { TravelNotice } from "@/components/zone/travel-notice";
 import { ZoneScript } from "@/components/zone/zone-script";
 
 /**
@@ -20,12 +21,15 @@ import { ZoneScript } from "@/components/zone/zone-script";
 export default async function AppLayout({
   children,
 }: LayoutProps<"/[locale]">) {
-  const [t, logout, { SearchPalette: search, Board: board }] =
-    await Promise.all([
-      getTranslations("Shell"),
-      getTranslations("Buttons.logout"),
-      getMessages(),
-    ]);
+  const [
+    t,
+    logout,
+    { SearchPalette: search, Board: board, Settings: settings },
+  ] = await Promise.all([
+    getTranslations("Shell"),
+    getTranslations("Buttons.logout"),
+    getMessages(),
+  ]);
 
   return (
     <>
@@ -33,6 +37,13 @@ export default async function AppLayout({
           decides the day the pages show (src/lib/zone/zone.ts). */}
       <ZoneScript reload />
       <TimeZoneReport />
+      {/* When the user picked a zone and the browser is in another: switch or
+          keep. Shown after the report has answered, never on the server. */}
+      <NextIntlClientProvider
+        messages={{ Settings: { travel: settings.travel } }}
+      >
+        <TravelNotice />
+      </NextIntlClientProvider>
       <a
         href="#content"
         className="sr-only rounded-md bg-background text-sm font-medium ring-2 ring-ring focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2"

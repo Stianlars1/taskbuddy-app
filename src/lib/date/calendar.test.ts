@@ -6,6 +6,7 @@ import {
   endOfWeek,
   formatDay,
   formatFullDay,
+  formatLongDay,
   isCalendarDay,
   todayIn,
 } from "./calendar";
@@ -88,5 +89,13 @@ describe("formatFullDay", () => {
     // Midnight UTC is the day before in New York: formatted in UTC, it is not.
     expect(formatFullDay("2026-01-01", "en")).toBe("Jan 1, 2026");
     expect(formatFullDay("1970-01-02", "nb")).toBe("2. jan. 1970");
+  });
+});
+
+describe("formatLongDay", () => {
+  it("writes the month out, in each language, on the day itself", () => {
+    expect(formatLongDay("2026-12-08", "nb")).toBe("8. desember 2026");
+    expect(formatLongDay("2026-12-08", "en")).toBe("December 8, 2026");
+    expect(formatLongDay("2026-01-01", "en")).toBe("January 1, 2026");
   });
 });
