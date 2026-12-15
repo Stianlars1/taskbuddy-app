@@ -38,6 +38,7 @@ import {
   editedAfterSave,
   firstDueDay,
   isUnchanged,
+  sameField,
   taskFields,
   type TaskValues,
   titleSchema,
@@ -96,7 +97,7 @@ function follow(
 ): TaskValues {
   const result = { ...edited };
   for (const field of taskFields) {
-    if (edited[field] === base[field]) {
+    if (sameField(field, edited, base)) {
       (result as Record<string, unknown>)[field] = next[field];
     }
   }

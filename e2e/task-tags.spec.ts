@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { stubURL } from "./support/addresses";
 import {
   addBoard,
   existingAccount,
@@ -89,6 +90,26 @@ test.describe("Tags in the task panel", () => {
     await addButton(page).click();
     await field(page).fill("ØKONOMI");
     // No "Create": the user has the tag already.
+    await expect(page.getByRole("option")).toHaveText(["Økonomi"]);
+    await page.keyboard.press("Enter");
+    await expect(chips(page)).toHaveText(["Design", "Kunde", "Økonomi"]);
+  });
+
+  test("nothing is added while the user's tags are read, so no second tag of another case", async ({
+    page,
+  }) => {
+    const { account } = await openTask(page);
+    const late = await page.request.post(`${stubURL}/stub/tags-late`, {
+      data: { email: account.email, ms: 1500 },
+    });
+    expect(late.status()).toBe(200);
+    await addButton(page).click();
+    await field(page).fill("økonomi");
+    await expect(page.getByText("Reading your tags …")).toBeVisible();
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(chips(page)).toHaveText(["Design", "Kunde"]);
+    // Read: the user's own tag, in its own spelling.
     await expect(page.getByRole("option")).toHaveText(["Økonomi"]);
     await page.keyboard.press("Enter");
     await expect(chips(page)).toHaveText(["Design", "Kunde", "Økonomi"]);

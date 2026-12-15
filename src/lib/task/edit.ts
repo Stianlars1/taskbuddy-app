@@ -79,8 +79,8 @@ export function sameTags(a: readonly string[], b: readonly string[]): boolean {
   return x.every((name, index) => name === y[index]);
 }
 
-/** Whether a field holds the same value in both. */
-function sameField(
+/** Whether a field holds the same value in both: tags by their names. */
+export function sameField(
   field: keyof TaskValues,
   a: TaskValues,
   b: TaskValues,

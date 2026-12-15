@@ -3,7 +3,7 @@
 import { Plus, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { unstable_rethrow } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 
 import { tagColour } from "@/components/board/board-card";
 import {
@@ -50,11 +50,16 @@ export function TagField({
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
-  // The user's tags, read the first time the list opens. null: not read (yet,
-  // or it failed); the field then offers only what is typed.
-  const [known, setKnown] = useState<string[] | null>(null);
-  const [asked, setAsked] = useState(false);
-  const [loading, startLoading] = useTransition();
+  // The user's tags, read the first time the list opens (again after a
+  // failure). Until they are read nothing is added: a name typed meanwhile
+  // could be one of them in another case, and saved as a second tag. When
+  // they cannot be read, the field offers what is typed.
+  const [list, setList] = useState<
+    | { state: "unread" | "reading" | "failed" }
+    | { state: "read"; names: string[] }
+  >({ state: "unread" });
+  const reading = list.state === "reading";
+  const known = list.state === "read" ? list.names : [];
   const problemId = useId();
 
   const toneOf = (name: string) =>
@@ -64,22 +69,24 @@ export function TagField({
     setOpen(next);
     setTyped("");
     setProblem(null);
-    if (!next || asked) return;
-    setAsked(true);
-    startLoading(async () => {
+    if (!next || reading || list.state === "read") return;
+    setList({ state: "reading" });
+    void (async () => {
       try {
-        setKnown(await tagSuggestionsAction(locale));
+        const names = await tagSuggestionsAction(locale);
+        setList(names ? { state: "read", names } : { state: "failed" });
       } catch (error) {
         // A redirect (to sign-in) goes on; otherwise only typing is offered.
         unstable_rethrow(error);
         console.error("Reading the tags failed.", error);
-        setAsked(false);
+        setList({ state: "failed" });
       }
-    });
+    })();
   }
 
   function add(name: string) {
-    const result = addTag(tags, name, known ?? []);
+    if (reading) return;
+    const result = addTag(tags, name, known);
     if (result.status !== "added") {
       setProblem(result.status);
       return;
@@ -88,14 +95,13 @@ export function TagField({
     setOpen(false);
   }
 
-  const suggestions = tagSuggestions(known ?? [], tags, typed);
+  const suggestions = tagSuggestions(known, tags, typed);
   const name = typed.trim();
-  // A name to make: typed, and not one of the user's tags as it is written.
+  // A name to make: typed, and not one of the user's tags in any case.
   const offerNew =
+    !reading &&
     name !== "" &&
-    !(known ?? []).some(
-      (one) => one.toLocaleLowerCase() === name.toLocaleLowerCase(),
-    );
+    !known.some((one) => one.toLocaleLowerCase() === name.toLocaleLowerCase());
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1 py-1">
@@ -190,7 +196,7 @@ export function TagField({
                 )}
               </CommandList>
               {(problem ||
-                loading ||
+                reading ||
                 (!offerNew && suggestions.length === 0)) && (
                 <p
                   id={problemId}
@@ -202,13 +208,13 @@ export function TagField({
                 >
                   {problem ? (
                     t(`problems.${problem}`, { max: maxTags })
-                  ) : loading ? (
+                  ) : reading ? (
                     <>
                       <Spinner aria-hidden="true" />
                       {t("loading")}
                     </>
                   ) : (
-                    t(known === null && asked ? "unread" : "typeToAdd")
+                    t(list.state === "failed" ? "unread" : "typeToAdd")
                   )}
                 </p>
               )}

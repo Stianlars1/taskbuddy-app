@@ -5,6 +5,7 @@ import {
   editedAfterSave,
   isUnchanged,
   maxTags,
+  sameField,
   sameTags,
   taskChangesSchema,
   type TaskValues,
@@ -133,6 +134,18 @@ describe("tags", () => {
   it("are left out of the patch when only another field changed", () => {
     const { changes } = changesBetween(saved, { ...saved, priority: "LOW" });
     expect("tags" in changes).toBe(false);
+  });
+});
+
+describe("sameField", () => {
+  it("compares tags by their names, the other fields by value", () => {
+    expect(sameField("tags", saved, { ...saved, tags: [...saved.tags] })).toBe(
+      true,
+    );
+    expect(sameField("tags", saved, { ...saved, tags: ["Design"] })).toBe(
+      false,
+    );
+    expect(sameField("title", saved, { ...saved })).toBe(true);
   });
 });
 

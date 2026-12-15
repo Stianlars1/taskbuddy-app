@@ -18,6 +18,13 @@ describe("addTag", () => {
     });
   });
 
+  it("takes the known tag of the very same name before one of another case", () => {
+    expect(addTag([], "design", ["Design", "design"])).toEqual({
+      status: "added",
+      tags: ["design"],
+    });
+  });
+
   it("does not add a name the task has, whatever its case", () => {
     expect(addTag(["Design"], "DESIGN", [])).toEqual({ status: "there" });
   });

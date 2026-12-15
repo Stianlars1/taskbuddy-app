@@ -92,6 +92,10 @@ const statuses = new Map([
   [6, "DELETED"],
   [7, "CREATED"],
 ]);
+// How long an account's reads of its tags take (`POST /stub/tags-late`), by
+// e-mail, kept apart from the account's own settings.
+const tagsLate = new Map<string, number>();
+
 // Ids are counted over all accounts, as in a database: another user's board
 // has an id that exists.
 let lastId = 0;
@@ -663,12 +667,22 @@ async function answer(
     return json(response, 200, searchHits(account, query.q, query.limit));
   }
 
+  // Not in the API. How long the account's next reads of its tags take:
+  // { email, ms }.
+  if (`${request.method} ${request.url}` === "POST /stub/tags-late") {
+    const body = await readBody(request);
+    tagsLate.set(String(body.email), Number(body.ms) || 0);
+    return json(response, 200, {});
+  }
+
   // Like the API (TagV2Service): the tags on the user's own tasks, every
   // status, by name ignoring case, with how many tasks have each.
   if (request.method === "GET" && url.pathname === "/api/v2/tags") {
     const account = caller(request);
     if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
     if (account.away) return void response.destroy();
+    const late = tagsLate.get(account.email) ?? 0;
+    if (late > 0) await new Promise((resolve) => setTimeout(resolve, late));
     const tasks = new Map<string, Set<number>>();
     for (const board of account.boards) {
       for (const cards of board.columns.values()) {

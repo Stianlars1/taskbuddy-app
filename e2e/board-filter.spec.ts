@@ -154,6 +154,35 @@ test.describe("The board's filter", () => {
     await expect(count(page)).toHaveText("Showing 1 of 7 tasks");
   });
 
+  test("by due date and assignee from the menu, with their chips", async ({
+    page,
+  }) => {
+    await openBoard(page);
+    await tick(page, "Due this week");
+    await tick(page, "Overdue");
+    expect(await query(page)).toEqual(["due=overdue", "due=week"]);
+    await expect(titles(page, "Created")).toHaveText(["Alpha"]);
+    await expect(titles(page, "In progress")).toHaveText(["Echo"]);
+
+    await tick(page, "Unassigned");
+    expect(await query(page)).toEqual([
+      "due=overdue",
+      "due=week",
+      "assignee=none",
+    ]);
+    // Alpha is assigned: only Echo is left.
+    await expect(titles(page, "Created")).toHaveCount(0);
+    await expect(titles(page, "In progress")).toHaveText(["Echo"]);
+    await expect(filterBar(page).locator("[data-filter-chip]")).toHaveText([
+      "Overdue",
+      "Due this week",
+      "Assignee: Unassigned",
+    ]);
+    await expect(
+      filterBar(page).getByRole("button", { name: "Filter, 3 filters on" }),
+    ).toBeVisible();
+  });
+
   test("a chip takes its filter off, Clear takes them all", async ({
     page,
   }) => {

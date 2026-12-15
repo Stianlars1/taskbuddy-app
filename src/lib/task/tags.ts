@@ -20,7 +20,11 @@ export function addTag(
 ): AddTagResult {
   const parsed = tagNameSchema.safeParse(typed);
   if (!parsed.success) return { status: "invalid" };
-  const name = known.find((one) => same(one, parsed.data)) ?? parsed.data;
+  // The API tells "Design" from "design": the very same name first.
+  const name =
+    known.find((one) => one === parsed.data) ??
+    known.find((one) => same(one, parsed.data)) ??
+    parsed.data;
   if (tags.some((one) => same(one, name))) return { status: "there" };
   if (tags.length >= maxTags) return { status: "full" };
   return { status: "added", tags: [...tags, name] };

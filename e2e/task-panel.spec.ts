@@ -108,7 +108,8 @@ test.describe("The task panel", () => {
       "Medium",
       // With the hint of the clear button beside the date (editing, APP-2).
       "Jan 6, 2020, overdueRemove to save without a due date",
-      "DesignWebsite",
+      // The tags, with the button that adds one (editing, APP-4).
+      "DesignWebsiteAdd",
       "KNKari Nordmann",
     ]);
 
@@ -224,7 +225,7 @@ test.describe("The task panel", () => {
       "Created",
       "None",
       "Add due date",
-      "No tags",
+      "Add a tag",
       "Nobody",
     ]);
     await expect(panel(page).getByText("No description.")).toBeVisible();
