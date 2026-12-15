@@ -31,6 +31,12 @@ import { withAccessToken } from "@/server/session/with-access-token";
 import { readZoneCookies } from "@/server/zone/cookies";
 import { currentTimeZone } from "@/server/zone/user-zone";
 
+// Deleting the account waits up to 25 s for the API (`deleteAccount` in
+// `src/server/api/me.ts`). A page's `maxDuration` covers the Server Actions
+// used on it, so the function is not cut first where the platform's default
+// is shorter (Vercel without Fluid compute: 10 s).
+export const maxDuration = 30;
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Settings");
   return { title: t("title") };
