@@ -32,7 +32,7 @@ import {
 } from "@/lib/zone/names";
 import { keptValue } from "@/lib/zone/travel";
 import { cn } from "@/lib/utils";
-import type { ZoneMode } from "@/lib/zone/zone";
+import { manualStart, type ZoneMode } from "@/lib/zone/zone";
 import { chooseZoneAction } from "@/server/zone/choose-action";
 
 import { RadioDot } from "./appearance";
@@ -101,19 +101,22 @@ export function TimeZoneSetting({
       <ChoiceGroup
         aria-labelledby={label}
         value={current?.mode ?? ""}
-        disabled={pending}
+        // Busy, not disabled, while a choice is saved: a disabled radio
+        // loses the focus (to the body), and the keyboard user their place.
+        aria-busy={pending}
         onValueChange={(value) => {
+          if (pending) return;
           if (value === "AUTO") {
             if (autoZone) save("AUTO", autoZone);
             else setMessage({ kind: "error", text: t("failed") });
           } else if (value === "MANUAL") {
             // The zone in use stays, now picked; the list below changes it.
-            const zone = current?.zone ?? browser;
+            const zone = manualStart(current, browser);
             if (zone) save("MANUAL", zone);
             else setMessage({ kind: "error", text: t("failed") });
           }
         }}
-        className="flex flex-col overflow-hidden rounded-xl border border-border-strong"
+        className="flex flex-col overflow-hidden rounded-xl border border-border-strong aria-busy:cursor-wait"
       >
         <ModeItem
           value="AUTO"
@@ -129,9 +132,9 @@ export function TimeZoneSetting({
         <div className="mt-4">
           <ZonePicker
             value={current.zone}
-            disabled={pending}
+            busy={pending}
             onPick={(zone) => {
-              if (zone !== current.zone) save("MANUAL", zone);
+              if (!pending && zone !== current.zone) save("MANUAL", zone);
             }}
           />
         </div>
@@ -165,7 +168,7 @@ function ModeItem({
   return (
     <RadioGroup.Item
       value={value}
-      className="group flex min-h-[52px] items-center gap-3 border-t px-3.5 py-2.5 text-left outline-none first:border-t-0 hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-wait data-[state=checked]:bg-selected"
+      className="group flex min-h-[52px] items-center gap-3 border-t px-3.5 py-2.5 text-left outline-none first:border-t-0 hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[state=checked]:bg-selected"
     >
       <RadioDot />
       <span className="flex min-w-0 flex-col">
@@ -179,11 +182,12 @@ function ModeItem({
 /** The zone picked, and the list to pick another from, with a search. */
 function ZonePicker({
   value,
-  disabled,
+  busy,
   onPick,
 }: {
   value: string;
-  disabled: boolean;
+  /** A choice is being saved: the list does not open (the focus stays). */
+  busy: boolean;
   onPick: (zone: string) => void;
 }) {
   const t = useTranslations("Settings.timeZone");
@@ -201,6 +205,7 @@ function ZonePicker({
       <Popover
         open={open}
         onOpenChange={(next) => {
+          if (next && busy) return;
           if (next) setOptions(zoneOptions(locale, Date.now(), [value]));
           setOpen(next);
         }}
@@ -212,8 +217,8 @@ function ZonePicker({
             aria-expanded={open}
             aria-controls="time-zone-list"
             aria-labelledby="time-zone-pick time-zone-value"
-            disabled={disabled}
-            className="flex h-10 w-full items-center gap-2 rounded-md border border-input bg-surface px-3 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50"
+            aria-disabled={busy || undefined}
+            className="flex h-10 w-full items-center gap-2 rounded-md border border-input bg-surface px-3 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 aria-disabled:cursor-wait aria-disabled:opacity-50"
           >
             <span id="time-zone-value" className="truncate">
               {label}

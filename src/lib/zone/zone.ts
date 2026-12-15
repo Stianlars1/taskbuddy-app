@@ -117,3 +117,16 @@ export function resolveZone({
   }
   return browser ?? fallbackTimeZone;
 }
+
+/**
+ * The zone "Velg selv" (MANUAL) starts from: the zone in use. In AUTO that is
+ * the browser's, not the API's AUTO zone, which may be another device's last
+ * report or the API's "UTC" before any; else the browser's.
+ */
+export function manualStart(
+  current: { mode: ZoneMode; zone: string } | null,
+  browser: string | null,
+): string | null {
+  if (current?.mode === "AUTO") return browser ?? current.zone;
+  return current?.zone ?? browser;
+}
