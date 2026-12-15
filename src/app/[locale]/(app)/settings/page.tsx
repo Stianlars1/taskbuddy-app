@@ -6,8 +6,10 @@ import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { AccountSetting } from "@/components/settings/account";
 import { Appearance } from "@/components/settings/appearance";
 import { Language } from "@/components/settings/language";
+import { PasswordSetting } from "@/components/settings/password";
 import {
   SettingsCard,
   SettingsSectionBlock,
@@ -35,8 +37,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Settings, as the design's frame `Innstillinger`: a nav to the sections and
-// the sections, each its heading beside its card. Profil, Passord, Tagger and
-// Konto are filled by later changes and say so. Everything outside the
+// the sections, each its heading beside its card. Profil and Tagger are filled
+// by later changes and say so. Everything outside the
 // <Suspense> boundaries is made when the app is built: nothing about a user
 // may be put there.
 export default async function SettingsPage() {
@@ -52,7 +54,7 @@ export default async function SettingsPage() {
     title: titles[name],
     description: t(`${name}.description`),
   });
-  const soon = (name: "profile" | "password" | "tags" | "account") => (
+  const soon = (name: "profile" | "tags") => (
     <SoonCard badge={t("soon")} text={t(`${name}.soon`)} />
   );
 
@@ -68,16 +70,22 @@ export default async function SettingsPage() {
       </div>
       <div className="grid max-w-[1040px] items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10">
         <SettingsNav label={t("sections")} titles={titles} />
-        {/* The time-zone control is rendered in the browser too, with its texts. */}
+        {/* These controls are rendered in the browser too, with their texts. */}
         <NextIntlClientProvider
-          messages={{ Settings: { timeZone: messages.timeZone } }}
+          messages={{
+            Settings: {
+              timeZone: messages.timeZone,
+              password: messages.password,
+              account: messages.account,
+            },
+          }}
         >
           <div className="min-w-0">
             <SettingsSectionBlock {...section("profile")}>
               {soon("profile")}
             </SettingsSectionBlock>
             <SettingsSectionBlock {...section("password")}>
-              {soon("password")}
+              <PasswordSetting />
             </SettingsSectionBlock>
             <SettingsSectionBlock {...section("appearance")}>
               <SettingsCard>
@@ -117,7 +125,7 @@ export default async function SettingsPage() {
               {soon("tags")}
             </SettingsSectionBlock>
             <SettingsSectionBlock {...section("account")}>
-              {soon("account")}
+              <AccountSetting />
             </SettingsSectionBlock>
           </div>
         </NextIntlClientProvider>

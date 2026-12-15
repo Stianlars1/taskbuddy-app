@@ -45,6 +45,25 @@ const name = (required: FieldErrorCode) =>
     .max(maxNameLength, code("nameTooLong"))
     .regex(/^[^<>]*$/, code("nameHasBrackets"));
 
+/**
+ * A password someone chooses: on sign-up and when it is changed. The API's
+ * v2 password change checks the same rules (`NewPasswordRules`). Letters and
+ * digits of any alphabet, and characters as people count them (an emoji is
+ * one). The first broken rule is the one that is shown.
+ */
+export const newPassword = z
+  .string()
+  .refine((value) => [...value].length >= minPasswordLength, {
+    error: code("passwordTooShort"),
+  })
+  .refine((value) => /\p{L}/u.test(value) && /\p{Nd}/u.test(value), {
+    error: code("passwordTooSimple"),
+  })
+  .refine(
+    (value) => new TextEncoder().encode(value).length <= maxPasswordBytes,
+    { error: code("passwordTooLong") },
+  );
+
 export const signInSchema = z.object({
   email,
   // Accounts made in the old app can have any password, so only an empty one is
@@ -56,20 +75,7 @@ export const signUpSchema = z.object({
   firstName: name("firstNameRequired"),
   lastName: name("lastNameRequired"),
   email,
-  // Letters and digits of any alphabet, and characters as people count them
-  // (an emoji is one). The first broken rule is the one that is shown.
-  password: z
-    .string()
-    .refine((value) => [...value].length >= minPasswordLength, {
-      error: code("passwordTooShort"),
-    })
-    .refine((value) => /\p{L}/u.test(value) && /\p{Nd}/u.test(value), {
-      error: code("passwordTooSimple"),
-    })
-    .refine(
-      (value) => new TextEncoder().encode(value).length <= maxPasswordBytes,
-      { error: code("passwordTooLong") },
-    ),
+  password: newPassword,
 });
 
 export type SignInField = keyof z.input<typeof signInSchema>;

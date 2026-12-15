@@ -771,6 +771,205 @@ async function answerTimeZone(
   return true;
 }
 
+// The sessions and the account itself (AuthV2Controller, MeV2Controller), with
+// a log and knobs of their own for the tests, kept by e-mail so that they
+// outlive a deleted account: `POST /stub/session`.
+
+type SessionLog = {
+  /** Each `POST /api/v2/auth/sign-out`: whether it came with a bearer token. */
+  signOuts: { withAuthorization: boolean }[];
+  /** How many times every session was ended. */
+  everywhere: number;
+  /** How many times the password was changed. */
+  passwordChanges: number;
+  /** Whether the account was deleted. */
+  deleted: boolean;
+  /** While true, sign-out fails with 500 (the API's own fault). */
+  signOutFails: boolean;
+  /** While true, sign-out-everywhere fails with 500. */
+  everywhereFails: boolean;
+  /** How many of the next deletions are refused with 409 ACCOUNT_BUSY. */
+  busyDeletes: number;
+  /** How many milliseconds a password change or a deletion takes. */
+  late: number;
+};
+
+const sessionLogs = new Map<string, SessionLog>();
+function sessionLogOf(email: string): SessionLog {
+  let log = sessionLogs.get(email);
+  if (!log) {
+    log = {
+      signOuts: [],
+      everywhere: 0,
+      passwordChanges: 0,
+      deleted: false,
+      signOutFails: false,
+      everywhereFails: false,
+      busyDeletes: 0,
+      late: 0,
+    };
+    sessionLogs.set(email, log);
+  }
+  return log;
+}
+
+/** Like the API (NewPasswordRules): the first rule a new password breaks. */
+function brokenPasswordRule(password: string): string | null {
+  if (Array.from(password).length < 8) return "TOO_SHORT";
+  if (!/\p{L}/u.test(password) || !/\p{Nd}/u.test(password)) {
+    return "TOO_SIMPLE";
+  }
+  if (Buffer.byteLength(password, "utf8") > 72) return "TOO_LONG";
+  return null;
+}
+
+/** A JSON object with exactly these string fields, as V2JsonBody reads it. */
+async function stringFields(
+  request: IncomingMessage,
+  names: string[],
+): Promise<Record<string, string> | null> {
+  let body: unknown;
+  try {
+    body = JSON.parse(await readText(request));
+  } catch {
+    return null;
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return null;
+  }
+  const values = body as Record<string, unknown>;
+  const keys = Object.keys(values).sort();
+  if (keys.join() !== [...names].sort().join()) return null;
+  if (!names.every((name) => typeof values[name] === "string")) return null;
+  return values as Record<string, string>;
+}
+
+/** True when it answered: a session or account route, or the stub's own. */
+async function answerSessions(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<boolean> {
+  const route = `${request.method} ${request.url}`;
+  // Not in the API: { email, signOutFails?, everywhereFails?, busyDeletes?,
+  // late? }, answering the log.
+  if (route === "POST /stub/session") {
+    const body = await readBody(request);
+    const log = sessionLogOf(String(body.email));
+    if (typeof body.signOutFails === "boolean") {
+      log.signOutFails = body.signOutFails;
+    }
+    if (typeof body.everywhereFails === "boolean") {
+      log.everywhereFails = body.everywhereFails;
+    }
+    if (typeof body.busyDeletes === "number")
+      log.busyDeletes = body.busyDeletes;
+    if (typeof body.late === "number") log.late = body.late;
+    const { signOuts, everywhere, passwordChanges, deleted } = log;
+    json(response, 200, { signOuts, everywhere, passwordChanges, deleted });
+    return true;
+  }
+
+  // Like the API: 204 for any token, known or not. A bearer token that is
+  // sent must be valid, as on every route.
+  if (route === "POST /api/v2/auth/sign-out") {
+    const withAuthorization = request.headers.authorization !== undefined;
+    if (withAuthorization && caller(request) === "unauthorized") {
+      return (fail(response, 401, "INVALID_TOKEN"), true);
+    }
+    const body = await stringFields(request, ["refreshToken"]);
+    if (!body) return (fail(response, 400, "VALIDATION_FAILED"), true);
+    const account = [...accounts.values()].find(
+      ({ refreshToken }) => refreshToken && refreshToken === body.refreshToken,
+    );
+    if (account) {
+      const log = sessionLogOf(account.email);
+      log.signOuts.push({ withAuthorization });
+      if (account.away) return (response.destroy(), true);
+      if (log.signOutFails) {
+        json(response, 500, { status: 500, error: "Internal Server Error" });
+        return true;
+      }
+      account.refreshToken = undefined;
+    }
+    response.writeHead(204).end();
+    return true;
+  }
+
+  const routes = [
+    "POST /api/v2/auth/sign-out-everywhere",
+    "PUT /api/v2/me/password",
+    "DELETE /api/v2/me",
+  ];
+  if (!routes.includes(route)) return false;
+  const account = caller(request);
+  if (account === "unauthorized") {
+    return (fail(response, 401, "UNAUTHENTICATED"), true);
+  }
+  if (account.away) return (response.destroy(), true);
+  const log = sessionLogOf(account.email);
+
+  // Access tokens stay valid until they expire, as in the API.
+  if (route === "POST /api/v2/auth/sign-out-everywhere") {
+    if (log.everywhereFails) {
+      json(response, 500, { status: 500, error: "Internal Server Error" });
+      return true;
+    }
+    log.everywhere += 1;
+    account.refreshToken = undefined;
+    response.writeHead(204).end();
+    return true;
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, log.late));
+  if (route === "PUT /api/v2/me/password") {
+    const body = await stringFields(request, [
+      "currentPassword",
+      "newPassword",
+    ]);
+    if (!body) return (fail(response, 400, "VALIDATION_FAILED"), true);
+    const broken = brokenPasswordRule(body.newPassword);
+    if (broken) {
+      fail(response, 400, "VALIDATION_FAILED", {
+        field: "newPassword",
+        reason: broken,
+      });
+      return true;
+    }
+    if (body.currentPassword !== account.password) {
+      return (fail(response, 403, "INCORRECT_PASSWORD"), true);
+    }
+    if (body.newPassword === account.password) {
+      return (fail(response, 400, "PASSWORD_UNCHANGED"), true);
+    }
+    account.password = body.newPassword;
+    log.passwordChanges += 1;
+    // Every refresh token from before is revoked; a new pair for this device.
+    const accessToken = newToken(account, hour);
+    account.refreshToken = newToken(account, 30 * day);
+    accessTokens.set(accessToken, account);
+    json(response, 200, { accessToken, refreshToken: account.refreshToken });
+    return true;
+  }
+
+  // DELETE /api/v2/me: exactly { password }.
+  const body = await stringFields(request, ["password"]);
+  if (!body) return (fail(response, 400, "VALIDATION_FAILED"), true);
+  if (body.password !== account.password) {
+    return (fail(response, 403, "INCORRECT_PASSWORD"), true);
+  }
+  if (log.busyDeletes > 0) {
+    log.busyDeletes -= 1;
+    return (fail(response, 409, "ACCOUNT_BUSY"), true);
+  }
+  accounts.delete(account.email);
+  for (const [token, owner] of accessTokens) {
+    if (owner === account) accessTokens.delete(token);
+  }
+  log.deleted = true;
+  response.writeHead(204).end();
+  return true;
+}
+
 async function answer(
   request: IncomingMessage,
   response: ServerResponse,
@@ -858,6 +1057,7 @@ async function answer(
 
   if (await answerChecklist(request, response)) return;
   if (await answerTimeZone(request, response)) return;
+  if (await answerSessions(request, response)) return;
 
   const boardPath = /^\/api\/v2\/boards(?:\/(\d+))?$/.exec(request.url ?? "");
   if (request.method === "GET" && boardPath) {

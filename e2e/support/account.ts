@@ -189,3 +189,36 @@ export async function zoneInStub(
   expect(response.status()).toBe(200);
   return (await response.json()) as { reports: unknown[]; reads: number };
 }
+
+/** What the stub API saw of the account's sessions (`POST /stub/session`). */
+export type SessionLog = {
+  /** Each `POST /api/v2/auth/sign-out`, and whether a bearer token came. */
+  signOuts: { withAuthorization: boolean }[];
+  everywhere: number;
+  passwordChanges: number;
+  deleted: boolean;
+};
+
+/**
+ * The account's sign-outs, password changes and deletion in the stub API, by
+ * e-mail (also after the account is deleted). With `signOutFails` or
+ * `everywhereFails` that call fails (500), with `busyDeletes` that many
+ * deletions are refused (409 ACCOUNT_BUSY), and with `late` a password change
+ * or a deletion takes that many milliseconds.
+ */
+export async function sessionInStub(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  change: {
+    signOutFails?: boolean;
+    everywhereFails?: boolean;
+    busyDeletes?: number;
+    late?: number;
+  } = {},
+): Promise<SessionLog> {
+  const response = await request.post(`${stubURL}/stub/session`, {
+    data: { email, ...change },
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as SessionLog;
+}

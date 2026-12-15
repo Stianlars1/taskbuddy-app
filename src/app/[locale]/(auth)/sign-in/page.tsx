@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import { AuthPanel } from "@/components/auth/auth-panel";
+import { DeletedNotice } from "@/components/auth/deleted-notice";
 import { SignInForm } from "@/components/auth/sign-in-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,6 +26,12 @@ export default async function SignInPage() {
         href: "/sign-up",
       }}
     >
+      <DeletedNotice
+        texts={{
+          title: t("deleted.title"),
+          description: t("deleted.description"),
+        }}
+      />
       <SignInForm
         texts={{
           email: shared("fields.email"),

@@ -339,6 +339,10 @@
           "description": "Sjekk begge og prøv igjen."
         },
         "messageTitle": "Vi fikk ikke logget deg inn."
+      },
+      "deleted": {
+        "title": "Kontoen er slettet.",
+        "description": "Alt du hadde i TaskBuddy er borte. Du får en e-post om det."
       }
     },
     "signUp": {
@@ -702,7 +706,24 @@
     "password": {
       "title": "Passord",
       "description": "Minst 8 tegn, med en bokstav og et tall. Du blir logget ut på andre enheter.",
-      "soon": "Her kan du snart bytte passordet."
+      "current": "Nåværende passord",
+      "new": "Nytt passord",
+      "newPlaceholder": "Minst 8 tegn",
+      "repeat": "Gjenta nytt passord",
+      "submit": "Bytt passord",
+      "submitting": "Bytter passord …",
+      "saved": "Passordet er byttet. Du er logget ut på andre enheter.",
+      "failed": "Fikk ikke byttet passordet. Prøv igjen.",
+      "errors": {
+        "currentRequired": "Skriv inn passordet du har nå.",
+        "passwordTooShort": "For kort. Bruk minst 8 tegn, med en bokstav og et tall.",
+        "passwordTooSimple": "Bruk minst én bokstav og ett tall.",
+        "passwordTooLong": "For langt. Bruk høyst 72 tegn. Bokstaver som æ, ø og å teller som to.",
+        "repeatMismatch": "Passordene er ikke like.",
+        "unchanged": "Det nye passordet er det samme som det du har nå.",
+        "incorrect": "Feil passord.",
+        "invalid": "TaskBuddy godtar ikke dette passordet. Velg et annet."
+      }
     },
     "appearance": {
       "title": "Utseende",
@@ -737,7 +758,28 @@
     "account": {
       "title": "Konto",
       "description": "Logg ut overalt, eller slett kontoen.",
-      "soon": "Her kan du snart logge ut på alle enheter eller slette kontoen."
+      "everywhere": {
+        "title": "Logg ut på alle enheter",
+        "hint": "Også denne. Du må logge inn igjen.",
+        "submit": "Logg ut overalt",
+        "pending": "Logger ut …",
+        "failed": "Fikk ikke logget ut på alle enheter. Prøv igjen."
+      },
+      "delete": {
+        "title": "Slett kontoen",
+        "text": "Alle tavler, oppgaver, kommentarer og vedlegg slettes for godt. Det kan ikke angres. Du får en e-post når det er gjort.",
+        "open": "Slett kontoen …",
+        "dialogTitle": "Slette kontoen?",
+        "dialogText": "Kontoen og alle tavler, oppgaver, kommentarer og vedlegg slettes for godt. Det kan ikke angres.",
+        "password": "Passordet ditt",
+        "cancel": "Avbryt",
+        "confirm": "Slett kontoen",
+        "deleting": "Sletter kontoen …",
+        "required": "Skriv inn passordet ditt.",
+        "incorrect": "Feil passord. Kontoen er ikke slettet.",
+        "busy": "Kontoen endres et annet sted akkurat nå. Prøv igjen om litt.",
+        "failed": "Fikk ikke slettet kontoen. Prøv igjen."
+      }
     },
     "travel": {
       "title": "Er du på reise?",

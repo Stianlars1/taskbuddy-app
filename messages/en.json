@@ -339,6 +339,10 @@
           "description": "Check both and try again."
         },
         "messageTitle": "We couldn't sign you in."
+      },
+      "deleted": {
+        "title": "Your account is deleted.",
+        "description": "Everything you had in TaskBuddy is gone. You will get an e-mail about it."
       }
     },
     "signUp": {
@@ -702,7 +706,24 @@
     "password": {
       "title": "Password",
       "description": "At least 8 characters, with a letter and a digit. You will be signed out on other devices.",
-      "soon": "You will soon be able to change your password here."
+      "current": "Current password",
+      "new": "New password",
+      "newPlaceholder": "At least 8 characters",
+      "repeat": "Repeat new password",
+      "submit": "Change password",
+      "submitting": "Changing password…",
+      "saved": "Your password is changed. You are signed out on other devices.",
+      "failed": "We couldn't change your password. Try again.",
+      "errors": {
+        "currentRequired": "Enter the password you have now.",
+        "passwordTooShort": "Too short. Use at least 8 characters, with a letter and a number.",
+        "passwordTooSimple": "Use at least one letter and one number.",
+        "passwordTooLong": "Too long. Use at most 72 characters. Letters like æ, ø and å count as two.",
+        "repeatMismatch": "The passwords are not the same.",
+        "unchanged": "The new password is the one you have now.",
+        "incorrect": "Wrong password.",
+        "invalid": "TaskBuddy doesn't accept this password. Choose another."
+      }
     },
     "appearance": {
       "title": "Appearance",
@@ -737,7 +758,28 @@
     "account": {
       "title": "Account",
       "description": "Sign out everywhere, or delete the account.",
-      "soon": "You will soon be able to sign out on every device or delete the account here."
+      "everywhere": {
+        "title": "Sign out on every device",
+        "hint": "This one too. You will have to sign in again.",
+        "submit": "Sign out everywhere",
+        "pending": "Signing out…",
+        "failed": "We couldn't sign you out on every device. Try again."
+      },
+      "delete": {
+        "title": "Delete the account",
+        "text": "All boards, tasks, comments and attachments are deleted for good. This cannot be undone. You will get an e-mail when it is done.",
+        "open": "Delete the account…",
+        "dialogTitle": "Delete the account?",
+        "dialogText": "The account and all boards, tasks, comments and attachments are deleted for good. This cannot be undone.",
+        "password": "Your password",
+        "cancel": "Cancel",
+        "confirm": "Delete the account",
+        "deleting": "Deleting the account…",
+        "required": "Enter your password.",
+        "incorrect": "Wrong password. The account is not deleted.",
+        "busy": "The account is being changed somewhere else right now. Try again in a moment.",
+        "failed": "We couldn't delete the account. Try again."
+      }
     },
     "travel": {
       "title": "Travelling?",
