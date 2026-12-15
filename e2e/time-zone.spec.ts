@@ -142,17 +142,76 @@ test.describe("A zone the user picked", () => {
 test.describe("A browser zone the API does not know", () => {
   test.use({ timezoneId: kiritimati });
 
-  test("gives way to the API's zone", async ({ page }) => {
-    await openBoard(page, pagoPago, (account) =>
+  test("is still the zone in AUTO, not the API's", async ({ page }) => {
+    const { account } = await openBoard(page, kiritimati, (account) =>
       zoneInStub(page.request, account, {
         unknown: [kiritimati],
         browser: pagoPago,
       }),
     );
-    // The report's 400 is followed by a read of the zone in use.
+    // The report's 400 is followed by a read of the zone in use: AUTO, so the
+    // browser's zone, which the app knows, stays.
+    await expect
+      .poll(async () => (await zoneInStub(page.request, account)).reads)
+      .toBeGreaterThan(0);
+    await page.waitForLoadState("networkidle");
+    await expectDayOf(page, kiritimati);
+    await page.reload();
+    await expectDayOf(page, kiritimati);
+  });
+
+  test("gives way to a zone the user picked", async ({ page }) => {
+    await openBoard(page, pagoPago, (account) =>
+      zoneInStub(page.request, account, {
+        unknown: [kiritimati],
+        picked: pagoPago,
+      }),
+    );
     await expectDayOf(page, pagoPago);
     await page.reload();
     await expectDayOf(page, pagoPago);
+  });
+
+  test("keeps the day of a board opened straight after sign-in", async ({
+    page,
+  }) => {
+    // A deep link: signed out, the board's address leads to the sign-in page
+    // and back. Sign-in deletes the saved zone, so the board is the first
+    // page that counts a day, before the report has landed.
+    const today = todayIn(kiritimati);
+    const days: Days = {
+      now: today,
+      before: addDays(today, -1),
+      after: addDays(today, 1),
+    };
+    const account = await existingAccount(page.request);
+    const board = await addBoard(page.request, account, "Zones", [
+      { status: "CREATED", title: "Due now", dueDate: days.now },
+      { status: "CREATED", title: "Due before", dueDate: days.before },
+      { status: "CREATED", title: "Due after", dueDate: days.after },
+    ]);
+    await zoneInStub(page.request, account, {
+      unknown: [kiritimati],
+      browser: pagoPago,
+    });
+    await page.goto(`/en/boards/${board.id}`);
+    await expect(page).toHaveURL(/\/en\/sign-in\?next=/);
+    await page.getByRole("textbox", { name: "E-mail" }).fill(account.email);
+    await page
+      .getByRole("textbox", { name: "Password" })
+      .fill(account.password);
+    const reported = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/en/time-zone" &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(`/en/boards/${board.id}`);
+    await expectDayOf(page, kiritimati, days);
+    // The report lands (400, then the read) and the page does not change day.
+    expect((await reported).status()).toBe(200);
+    await page.waitForLoadState("networkidle");
+    await expectDayOf(page, kiritimati, days);
   });
 });
 

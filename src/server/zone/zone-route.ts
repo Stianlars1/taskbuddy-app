@@ -76,8 +76,8 @@ function failed(error: unknown): NextResponse {
 /**
  * `POST /<locale>/time-zone` with `{ "timeZone": "Europe/Oslo" }`, the
  * browser's zone: tells the API (`PUT /api/v2/time-zone/browser`; an id the API
- * does not know falls back to `GET /api/v2/time-zone`), saves its answer in the
- * zone cookie and answers the zone the user's days are now counted in.
+ * does not know falls back to `GET /api/v2/time-zone`: its MANUAL zone, else the
+ * browser's in AUTO), saves the answer in the zone cookie and answers the zone the user's days are now counted in.
  */
 export async function zoneRoute(
   request: NextRequest,
@@ -103,12 +103,20 @@ export async function zoneRoute(
     stored = await reportBrowserZone(accessToken, zone);
   } catch (error) {
     if (!isApiError(error) || error.kind !== "validation") return failed(error);
-    // A zone this browser knows and the API does not: its own answer.
+    // A zone this browser knows and the API does not. A zone the user picked
+    // stays; in AUTO the days are counted in the browser's zone, which this
+    // server knows (`zoneIn`), and not in the API's own placeholder ("UTC"
+    // before any report): AUTO means the browser's zone.
+    let answered: ZoneAnswer;
     try {
-      stored = await getTimeZone(accessToken);
+      answered = await getTimeZone(accessToken);
     } catch (second) {
       return failed(second);
     }
+    stored =
+      answered.timeZoneMode === "MANUAL"
+        ? answered
+        : { timeZone: zone, timeZoneMode: "AUTO" };
   }
   // The API's zones are the JVM's; one that this server cannot count in is
   // not saved, and the page keeps what it has.

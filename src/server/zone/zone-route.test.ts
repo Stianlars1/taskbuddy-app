@@ -138,13 +138,13 @@ describe("zoneRoute", () => {
     );
   });
 
-  it("asks for the zone in use when the API does not know the browser's", async () => {
+  it("keeps a picked zone when the API does not know the browser's", async () => {
     api({
       "PUT /api/v2/time-zone/browser": {
         status: 400,
         body: { code: "VALIDATION_FAILED", message: "Validation failed" },
       },
-      "GET /api/v2/time-zone": zone("Europe/Oslo", "AUTO"),
+      "GET /api/v2/time-zone": zone("Europe/Oslo", "MANUAL"),
     });
     const { status, body, saved } = await read(
       await zoneRoute(
@@ -160,10 +160,34 @@ describe("zoneRoute", () => {
       "PUT /api/v2/time-zone/browser",
       "GET /api/v2/time-zone",
     ]);
-    // The API's zone, not the browser's.
+    // The picked zone, not the browser's.
     expect(body).toEqual({ status: "saved", zone: "Europe/Oslo" });
     expect(saved).toContain(
-      "tb_zone=AUTO%7CEurope%252FOslo%7CAmerica%252FCiudad_Juarez;",
+      "tb_zone=MANUAL%7CEurope%252FOslo%7CAmerica%252FCiudad_Juarez;",
+    );
+  });
+
+  it("counts in the browser's zone, in AUTO, when the API does not know it", async () => {
+    // The real API answers "UTC" in AUTO before any report: a placeholder,
+    // not a zone the user is in.
+    api({
+      "PUT /api/v2/time-zone/browser": {
+        status: 400,
+        body: { code: "VALIDATION_FAILED", message: "Validation failed" },
+      },
+      "GET /api/v2/time-zone": zone("UTC", "AUTO"),
+    });
+    const { status, body, saved } = await read(
+      await zoneRoute(report("America/Ciudad_Juarez"), "en"),
+    );
+    expect(status).toBe(200);
+    expect(calls().map(({ to }) => to)).toEqual([
+      "PUT /api/v2/time-zone/browser",
+      "GET /api/v2/time-zone",
+    ]);
+    expect(body).toEqual({ status: "saved", zone: "America/Ciudad_Juarez" });
+    expect(saved).toContain(
+      "tb_zone=AUTO%7CAmerica%252FCiudad_Juarez%7CAmerica%252FCiudad_Juarez;",
     );
   });
 
