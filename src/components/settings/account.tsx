@@ -73,7 +73,7 @@ function SignOutEverywhere() {
   return (
     <SettingsCard className="gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <p id="sign-out-everywhere-title" className="font-semibold">
+        <p id="sign-out-everywhere-title" className="text-sm font-semibold">
           {t("title")}
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground">{t("hint")}</p>
@@ -166,7 +166,7 @@ function DeleteAccount() {
       <div>
         <h3
           id="delete-account-title"
-          className="text-[15px] font-semibold text-destructive"
+          className="text-[15px]/5 font-semibold text-destructive"
         >
           {t("title")}
         </h3>
@@ -189,11 +189,11 @@ function DeleteAccount() {
           <AlertDialogPrimitive.Content
             // The password field keeps the focus a wrong password gives it.
             onEscapeKeyDown={(event) => pending && event.preventDefault()}
-            className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[440px] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-2xl border bg-surface text-foreground shadow-[0_28px_64px_-16px_rgba(16,24,40,.30),0_4px_12px_rgba(16,24,40,.08)] outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none dark:shadow-[0_30px_70px_-16px_rgba(0,0,0,.75)]"
+            className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[440px] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[16px] border bg-surface text-foreground shadow-[0_28px_64px_-16px_rgba(16,24,40,.30),0_4px_12px_rgba(16,24,40,.08)] outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none dark:shadow-[0_30px_70px_-16px_rgba(0,0,0,.75)]"
           >
             <form method="post" noValidate onSubmit={submit}>
               <div className="flex items-start gap-3.5 px-6 pt-[22px]">
-                <span className="flex size-10 flex-none items-center justify-center rounded-xl bg-destructive-tint text-destructive">
+                <span className="flex size-10 flex-none items-center justify-center rounded-[12px] bg-destructive-tint text-destructive">
                   <Trash2 aria-hidden="true" className="size-5" />
                 </span>
                 <div>
