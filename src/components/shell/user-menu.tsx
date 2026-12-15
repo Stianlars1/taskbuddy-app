@@ -52,7 +52,7 @@ export function UserMenu({
 }) {
   // Posts a form of its own, so it does not matter that this menu closes.
   const { signOut } = useSignOut();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
 
   // A user without a name is called by the address, which is enough to say once.
   const address = user && user.email !== user.name ? user.email : null;
@@ -111,7 +111,13 @@ export function UserMenu({
               {/* No prefetch when the menu opens: with an expired access
                   cookie it would renew the session just as the user signs
                   out below, and a new pair could outlive the sign-out. */}
-              <Link href="/settings" prefetch={false}>
+              <Link
+                href="/settings"
+                prefetch={false}
+                // On a phone the menu is inside the sidebar's sheet, which
+                // stays open across pages: close it, as its other links do.
+                onClick={() => setOpenMobile(false)}
+              >
                 <Settings aria-hidden="true" />
                 {texts.settings}
               </Link>
