@@ -155,6 +155,49 @@ describe("a patch", () => {
     expect(patchTask).toHaveBeenCalledOnce();
   });
 
+  it("sends the text, and the folded description as null", async () => {
+    patchTask.mockResolvedValue(task);
+    await expect(
+      saveTaskAction(
+        {
+          taskId: 12,
+          boardId: "3",
+          changes: { content: "<p>Hei</p>", description: null },
+        },
+        "nb",
+      ),
+    ).resolves.toMatchObject({ status: "saved" });
+    expect(patchTask).toHaveBeenCalledWith("token", 12, {
+      content: "<p>Hei</p>",
+      description: null,
+    });
+  });
+
+  it("sends an emptied text as null", async () => {
+    patchTask.mockResolvedValue(task);
+    await saveTaskAction(
+      { taskId: 12, boardId: "3", changes: { content: null } },
+      "en",
+    );
+    expect(patchTask).toHaveBeenCalledWith("token", 12, { content: null });
+  });
+
+  it.each([
+    ["a description without a text", { description: null }],
+    ["a text with an image", { content: '<p><img src="x"></p>' }],
+    ["a blank text not sent as null", { content: " \n " }],
+    ["a text longer than the API takes", { content: "x".repeat(100_001) }],
+    ["a text with U+0000", { content: "<p>\u0000</p>" }],
+  ])("asks nothing of the API for %s", async (_, changes) => {
+    await expect(
+      saveTaskAction(
+        { taskId: 12, boardId: "3", changes: changes as never },
+        "en",
+      ),
+    ).resolves.toEqual({ status: "invalid" });
+    expect(patchTask).not.toHaveBeenCalled();
+  });
+
   it("says not found, and reads the page again, for a task that is gone", async () => {
     patchTask.mockRejectedValue(new ApiError("not_found", { status: 404 }));
     await expect(

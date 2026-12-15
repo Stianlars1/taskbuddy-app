@@ -45,6 +45,7 @@ import {
 } from "@/lib/task/edit";
 import type { StatusCode, StatusTone, TaskView } from "@/lib/task/view";
 import { cn } from "@/lib/utils";
+import { textProblem } from "@/lib/rich-text/editor-text";
 import { type SaveTaskResult, saveTaskAction } from "@/server/tasks/actions";
 
 import { TaskChecklist } from "./task-checklist";
@@ -52,19 +53,20 @@ import { TagField } from "./task-tags";
 import {
   Attachments,
   bodyClass,
-  Description,
   Muted,
   Prop,
   StatusChip,
 } from "./task-details";
 import { TaskPanelHead, TaskPanelTitle, useUnsavedChanges } from "./task-panel";
+import { isTextChanged, type TextEdit, TaskText } from "./task-text";
 import { DeleteTaskButton } from "./task-trash";
 
 // The task in the panel, with its title, status, priority, due date and
 // assignee and tags editable. Nothing is written until Save: then only the
 // fields that changed go to the API, and the status as a move on the board.
-// The checklist and Delete are written at once (task-checklist.tsx,
-// task-trash.tsx). The text stays read only here (its own piece of work).
+// The text is edited in place (task-text.tsx) and saved with the rest. The
+// checklist and Delete are written at once (task-checklist.tsx,
+// task-trash.tsx).
 
 /** The signed-in user: today the one person a task can be assigned to. */
 export type Me = { id: number; initials: string; name: string };
@@ -83,6 +85,8 @@ const messageOf = {
   statusOnlyChanged: "errors.statusOnlyChanged",
   deleteChanged: "errors.deleteChanged",
   deleteFailed: "errors.deleteFailed",
+  textTooLong: "errors.textTooLong",
+  textInvalid: "errors.textInvalid",
   titleInvalid: "titleInvalid",
 } as const;
 
@@ -465,7 +469,12 @@ export function TaskEditor({
   const title = useRef<HTMLTextAreaElement>(null);
   const messageId = useId();
 
-  const dirty = !isUnchanged(base, edited);
+  // The text, while it is edited: apart from the other fields, as the editor
+  // has its own HTML (an unchanged text is the HTML it started with).
+  const [text, setText] = useState<TextEdit | null>(null);
+  const textChanged = isTextChanged(text);
+
+  const dirty = !isUnchanged(base, edited) || textChanged;
   const { discardAndClose } = useUnsavedChanges(dirty);
 
   function change(values: Partial<TaskValues>) {
@@ -486,6 +495,23 @@ export function TaskEditor({
       setMessage("titleInvalid");
       title.current?.focus();
       return;
+    }
+    // The text goes only when it changed: as the editor has it, or null when
+    // it holds no text. The old plain description is in it now, so that is
+    // removed beside it (the API's rule for folding it in).
+    const sentText = textChanged ? text.state : null;
+    if (sentText) {
+      const problem =
+        sentText.content === null ? null : textProblem(sentText.content);
+      if (problem) {
+        setMessage(problem);
+        title.current?.form
+          ?.querySelector<HTMLElement>("[data-task-text-editor]")
+          ?.focus();
+        return;
+      }
+      changes.content = sentText.content;
+      if (task.description !== null) changes.description = null;
     }
     const sent = edited;
     startSaving(async () => {
@@ -519,6 +545,15 @@ export function TaskEditor({
         setEdited((current) =>
           editedAfterSave(current, sent, now, saved, statusSaved),
         );
+        // A text saved as it still is goes back to the read view, which
+        // shows it as saved; one changed during the save stays open.
+        if (sentText) {
+          setText((current) =>
+            current?.state?.html === sentText.html
+              ? null
+              : current && { ...current, start: sentText.html },
+          );
+        }
       }
       setMessage(messageFor(result));
       setSaved(result.status === "saved");
@@ -631,7 +666,21 @@ export function TaskEditor({
             />
           </Prop>
         </dl>
-        <Description task={task} />
+        <TaskText
+          task={task}
+          edit={text}
+          onEdit={(source) => setText({ source, start: null, state: null })}
+          onStart={(state) =>
+            setText(
+              (current) => current && { ...current, start: state.html, state },
+            )
+          }
+          onChange={(state) => {
+            setText((current) => current && { ...current, state });
+            setMessage(null);
+            setSaved(false);
+          }}
+        />
         <TaskChecklist
           taskId={task.id}
           checklist={task.checklist}

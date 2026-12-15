@@ -335,14 +335,18 @@ html:not([data-recaptcha]) .grecaptcha-badge {
   visibility: hidden;
 }
 
-/* A task's text, as the panel shows it (sanitised: src/lib/rich-text/display.ts). */
+/* A task's text, as the panel shows it (sanitised: src/lib/rich-text/display.ts),
+   and as its editor holds it (rich-text-editor.tsx), whose h1-h3 are the read
+   view's h4-h6. */
 @layer components {
   .rich-text {
     font-size: 15px;
     line-height: 24px;
     overflow-wrap: anywhere;
   }
-  .rich-text :where(p, ul, ol, pre, blockquote, h4, h5, h6) + :where(*) {
+  .rich-text
+    :where(p, ul, ol, pre, blockquote, h1, h2, h3, h4, h5, h6)
+    + :where(*) {
     margin-top: 8px;
   }
   .rich-text :where(ul) {
@@ -365,12 +369,12 @@ html:not([data-recaptcha]) .grecaptcha-badge {
   .rich-text :where(strong) {
     font-weight: 600;
   }
-  .rich-text :where(h4) {
+  .rich-text :where(h4, h1) {
     font-size: 17px;
     line-height: 26px;
     font-weight: 600;
   }
-  .rich-text :where(h5, h6) {
+  .rich-text :where(h5, h6, h2, h3) {
     font-weight: 600;
   }
   .rich-text :where(a) {
@@ -401,5 +405,13 @@ html:not([data-recaptcha]) .grecaptcha-badge {
     border-left: 3px solid var(--border-strong);
     padding-left: 12px;
     color: var(--muted-foreground);
+  }
+  /* The editor's empty text (Tiptap's Placeholder). */
+  .rich-text :where(p.is-editor-empty:first-child)::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--muted-foreground);
+    pointer-events: none;
   }
 }
