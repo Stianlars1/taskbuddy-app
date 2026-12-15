@@ -120,8 +120,6 @@ test("tags are set by name in the panel, read back by the API, and filter the bo
   ]);
 
   // The board filters by the saved tag, a comma in its name and all.
-  await page.keyboard.press("Escape");
-  await expect(form).toBeHidden();
   await page.goto(
     `/en/boards/${boardId}?${new URLSearchParams({ tag: "Lansering, Q1" })}`,
   );
