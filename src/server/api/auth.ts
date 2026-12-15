@@ -72,3 +72,36 @@ export function refreshTokens(refreshToken: string): Promise<SessionTokens> {
     schema: tokensSchema,
   });
 }
+
+/**
+ * Ends one session at the API (`POST /api/v2/auth/sign-out`): its refresh
+ * token is revoked. No access token goes with it, on purpose: an expired one
+ * would be refused before the route runs. The API answers 204 for any token,
+ * known or not.
+ */
+export async function revokeRefreshToken(
+  refreshToken: string,
+  timeoutMs?: number,
+): Promise<void> {
+  await apiRequest({
+    path: "/api/v2/auth/sign-out",
+    method: "POST",
+    body: { refreshToken },
+    schema: z.null(),
+    timeoutMs,
+  });
+}
+
+/**
+ * Ends every session of the user (`POST /api/v2/auth/sign-out-everywhere`):
+ * every refresh token is revoked. Access tokens stay valid until they expire
+ * (an hour at most), so the app drops its own cookies at once.
+ */
+export async function signOutEverywhere(accessToken: string): Promise<void> {
+  await apiRequest({
+    path: "/api/v2/auth/sign-out-everywhere",
+    method: "POST",
+    token: accessToken,
+    schema: z.null(),
+  });
+}

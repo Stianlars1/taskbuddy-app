@@ -1,7 +1,28 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signOut } from "./sign-out";
+
+const fetchMock = vi.fn<typeof fetch>();
+beforeEach(() => {
+  vi.stubEnv("API_BASE_URL", "https://api.example.test");
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+  // The failures below are logged, as they should be.
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  fetchMock.mockReset();
+});
+
+/** The cookies a signed-in browser sends. */
+const signedIn = new Map([
+  ["tb_access", { value: "access-token-value" }],
+  ["tb_refresh", { value: "refresh-token-value" }],
+]);
 
 const here = "http://localhost:3210";
 
@@ -12,8 +33,18 @@ const fromThisApp = {
   "sec-fetch-site": "same-origin",
 };
 
-function post(headers: Record<string, string>, locale = "en") {
-  const response = signOut(new Headers(headers), locale);
+async function post(
+  headers: Record<string, string>,
+  locale = "en",
+  {
+    cookies = signedIn,
+    after,
+  }: { cookies?: Map<string, { value: string }>; after?: unknown } = {},
+) {
+  const response = await signOut(
+    { headers: new Headers(headers), cookies, after },
+    locale,
+  );
   return {
     status: response.status,
     location: response.headers.get("location"),
@@ -38,8 +69,8 @@ const bothDeleted = [
 describe("a post from a page of the app", () => {
   it.each(["en", "nb"])(
     "deletes both cookies and goes to sign-in in the language of the path, %s",
-    (locale) => {
-      expect(post(fromThisApp, locale)).toEqual({
+    async (locale) => {
+      expect(await post(fromThisApp, locale)).toEqual({
         status: 303,
         location: `/${locale}/sign-in`,
         cacheControl: "no-store",
@@ -74,8 +105,8 @@ describe("a post from a page of the app", () => {
         "sec-fetch-site": "same-origin",
       },
     ],
-  ])("is taken from %s", (_, headers) => {
-    expect(post(headers)).toMatchObject({
+  ])("is taken from %s", async (_, headers) => {
+    expect(await post(headers)).toMatchObject({
       status: 303,
       setCookie: bothDeleted,
     });
@@ -132,25 +163,105 @@ describe("a post from anywhere else", () => {
     ["an origin that is no address", { host: "localhost:3210", origin: "x" }],
     ["a request without a host", { origin: here }],
     ["a request that says nothing", { host: "localhost:3210" }],
-  ])("is refused, and changes no cookie: %s", (_, headers) => {
-    expect(post(headers)).toEqual({
+  ])("is refused, and changes no cookie: %s", async (_, headers) => {
+    expect(await post(headers)).toEqual({
       status: 403,
       location: null,
       cacheControl: "no-store",
       setCookie: [],
     });
+    // Nor asks the API to end anything.
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
 describe("the language in the path", () => {
   it.each(["de", "EN", "", "en/x", "//evil.example", "https://evil.example"])(
     "is one the app has, or there is no such address: %j",
-    (locale) => {
-      expect(post(fromThisApp, locale)).toEqual({
+    async (locale) => {
+      expect(await post(fromThisApp, locale)).toEqual({
         status: 404,
         location: null,
         cacheControl: "no-store",
         setCookie: [],
+      });
+    },
+  );
+});
+
+describe("the session at the API", () => {
+  it("is ended with the refresh token, and no access token, before the cookies go", async () => {
+    const answer = await post(fromThisApp);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.example.test/api/v2/auth/sign-out");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      refreshToken: "refresh-token-value",
+    });
+    // An expired access token would make the API refuse the call.
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    expect(answer).toMatchObject({ status: 303, setCookie: bothDeleted });
+  });
+
+  it.each<[string, () => Promise<Response>]>([
+    ["is not reachable", () => Promise.reject(new TypeError("fetch failed"))],
+    ["fails", async () => new Response(null, { status: 500 })],
+    ["refuses", async () => new Response(null, { status: 401 })],
+  ])("still signs the user out here when the API %s", async (_, reply) => {
+    fetchMock.mockImplementation(reply);
+    expect(await post(fromThisApp)).toEqual({
+      status: 303,
+      location: "/en/sign-in",
+      cacheControl: "no-store",
+      setCookie: bothDeleted,
+    });
+  });
+
+  it("is not asked about when there is no refresh token", async () => {
+    const answer = await post(fromThisApp, "en", { cookies: new Map() });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(answer).toMatchObject({ status: 303, setCookie: bothDeleted });
+  });
+
+  it("waits a few seconds at most", async () => {
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason),
+          ),
+        ),
+    );
+    vi.useFakeTimers();
+    try {
+      const pending = post(fromThisApp);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(await pending).toMatchObject({ status: 303 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("after the account is deleted", () => {
+  it.each(["en", "nb"])(
+    "sends to sign-in with the notice, %s",
+    async (locale) => {
+      expect(await post(fromThisApp, locale, { after: "deleted" })).toEqual({
+        status: 303,
+        location: `/${locale}/sign-in?notice=deleted`,
+        cacheControl: "no-store",
+        setCookie: bothDeleted,
+      });
+    },
+  );
+
+  it.each(["", "other", "Deleted", null])(
+    "says nothing for anything else: %j",
+    async (after) => {
+      expect(await post(fromThisApp, "en", { after })).toMatchObject({
+        location: "/en/sign-in",
       });
     },
   );

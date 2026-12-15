@@ -5,9 +5,11 @@ import { NextResponse } from "next/server";
 
 import { getPathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import { deletedNotice, noticeParam } from "@/lib/sign-in-notice";
 
+import { revokeRefreshToken } from "../api/auth";
 import { clearSavedZone } from "../zone/cookies";
-import { clearSessionCookies } from "./cookies";
+import { clearSessionCookies, type CookieReader, readSession } from "./cookies";
 import { signInPath } from "./paths";
 
 // Signing out is a POST that the browser sends by itself, from a form, and not a
@@ -47,22 +49,48 @@ const answer = (status: number, text: string | null, location?: string) =>
     headers: { "cache-control": "no-store", ...(location && { location }) },
   });
 
+/** How long sign-out waits for the API before it signs out here anyway. */
+const revokeTimeoutMs = 3_000;
+
 /**
- * Ends the session in this browser: deletes both cookies and sends the browser
- * to sign-in in the language of the path. It does not look at the session
- * first: whoever asks only loses their own cookies, and the gate does no session
- * work for this address (gate.ts), so no refreshed pair can come with the answer.
+ * Ends the session at the API (`POST /api/v2/auth/sign-out`, so that its
+ * refresh token can renew nothing more), then in this browser: deletes both
+ * cookies and sends the browser to sign-in in the language of the path. When
+ * the API cannot be reached or says no, the user is signed out here all the
+ * same: the token then lives on at the API until it expires.
+ *
+ * The API is asked first and the cookies go after, in one answer: a refresh
+ * that comes in the meantime finds its token revoked. The gate does no session
+ * work for this address (gate.ts), so no refreshed pair can come with it.
  *
  * `locale` is the first part of the path, as the visitor wrote it. The address
- * to go to is made from a locale the app has, and from nothing else: the request
- * is not even handed in, only its headers.
+ * to go to is made from a locale the app has, and from nothing else. `after`
+ * is what the page that posted says happened: `deleted` for an account that
+ * was just deleted, which sign-in then tells the user.
  */
-export function signOut(headers: Headers, locale: string): NextResponse {
+export async function signOut(
+  request: { headers: Headers; cookies: CookieReader; after?: unknown },
+  locale: string,
+): Promise<NextResponse> {
   if (!hasLocale(routing.locales, locale)) return answer(404, "Not found");
-  if (!isFromThisApp(headers)) return answer(403, "Forbidden");
+  if (!isFromThisApp(request.headers)) return answer(403, "Forbidden");
 
+  const { refreshToken } = readSession(request.cookies);
+  if (refreshToken) {
+    try {
+      await revokeRefreshToken(refreshToken, revokeTimeoutMs);
+    } catch (error) {
+      // The error names the kind and the status, never the token.
+      console.error("Signing out at the API failed; signed out here.", error);
+    }
+  }
+
+  const href =
+    request.after === deletedNotice
+      ? { pathname: signInPath, query: { [noticeParam]: deletedNotice } }
+      : signInPath;
   // 303: the browser asks for sign-in with GET.
-  const response = answer(303, null, getPathname({ href: signInPath, locale }));
+  const response = answer(303, null, getPathname({ href, locale }));
   clearSessionCookies(response.cookies);
   // The saved zone is this user's (src/server/zone).
   clearSavedZone(response.cookies);
