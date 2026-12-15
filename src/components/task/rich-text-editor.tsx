@@ -145,6 +145,11 @@ function LinkButton({ editor }: { editor: Editor }) {
       <PopoverContent
         align="start"
         className="w-80"
+        // No closing animation: while it ran, the content stayed mounted.
+        // Opened again in that time, it kept the old focus (the address
+        // got none), and the text got its focus back only at the end.
+        // Closed, it now goes at once and the text has the focus.
+        style={open ? undefined : { animation: "none" }}
         aria-label={t("link")}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
