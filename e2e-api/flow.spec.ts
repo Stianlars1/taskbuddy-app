@@ -14,7 +14,8 @@ const button = (page: Page, name: string) =>
 
 async function sessionCookies(page: Page) {
   const names = (await page.context().cookies()).map(({ name }) => name);
-  return names.filter((name) => name.includes("tb_")).sort();
+  // The tokens, not the time zone's cookies (src/lib/zone).
+  return names.filter((name) => /tb_(access|refresh)$/.test(name)).sort();
 }
 const bothCookies = ["__Host-tb_access", "__Host-tb_refresh"];
 
@@ -58,6 +59,12 @@ test("a new user signs up, signs out and signs in again", async ({
   await (await signOutItem(page)).click();
   await expect(page).toHaveURL("/en/sign-in");
   expect(await sessionCookies(page)).toEqual([]);
+  // And the zone saved for this user.
+  expect(
+    (await page.context().cookies()).filter(({ name }) =>
+      name.endsWith("tb_zone"),
+    ),
+  ).toEqual([]);
   // Nor is the name left in the document, hidden.
   await expect(button(page, "Sign in")).toBeVisible();
   expect(

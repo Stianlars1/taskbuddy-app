@@ -31,10 +31,10 @@ async function call<T>(
   return (await response.json()) as T;
 }
 
-/** The board's today: Oslo's, as the panel's picker has it. */
-function osloToday(): string {
+/** The user's today, as the panel's picker has it: the browser's zone's. */
+function todayIn(timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Oslo",
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -103,7 +103,7 @@ for (const timezoneId of ["Europe/Oslo", "America/New_York", "UTC"]) {
           .then(() => expect(form.getByText("Saved.")).toBeVisible());
 
       // Set: the 15th of the board's month, with a priority and a status.
-      const day = `${osloToday().slice(0, 8)}15`;
+      const day = `${todayIn(timezoneId).slice(0, 8)}15`;
       await form.getByRole("button", { name: "Add due date" }).click();
       // The 15th of a month: "…, December 15th, 2026".
       const month = new Intl.DateTimeFormat("en-US", {

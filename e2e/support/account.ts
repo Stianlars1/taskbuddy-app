@@ -164,3 +164,26 @@ export async function checklistInStub(
     }
   ).writes;
 }
+
+/**
+ * The account's time zone in the stub API (`POST /stub/time-zone`, not in the
+ * API): `picked` makes a zone the user's pick (MANUAL), null makes it AUTO
+ * again; `browser` is the zone a browser reported before; the API answers 400
+ * for the ids in `unknown`. Answers the browser's
+ * reports so far, as sent, and how many times the zone was read.
+ */
+export async function zoneInStub(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  change: {
+    picked?: string | null;
+    browser?: string | null;
+    unknown?: string[];
+  } = {},
+): Promise<{ reports: unknown[]; reads: number }> {
+  const response = await request.post(`${stubURL}/stub/time-zone`, {
+    data: { email, ...change },
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as { reports: unknown[]; reads: number };
+}

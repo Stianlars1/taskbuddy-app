@@ -13,7 +13,9 @@ import type { ApiHit, Hit, SearchAnswer } from "@/lib/search/schema";
 import { getBoards } from "../api/boards";
 import { isApiError } from "../api/errors";
 import { searchTasks } from "../api/search";
+import { readCapped } from "../http/read-capped";
 import { readSession } from "../session/cookies";
+import { userTimeZone } from "../zone/user-zone";
 
 // The palette's way to the API: a route of the app, not a server action. Next
 // runs a page's server actions one at a time, so a slow search would hold back
@@ -32,25 +34,6 @@ function answer(status: number, body: SearchAnswer): Response {
   });
 }
 
-/** The body as text, or null when it is longer than `maxBodyBytes`. */
-async function readCapped(request: Request): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBodyBytes) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
-
 /**
  * The query a request asks for, or the answer that refuses it. Only the
  * palette, on this site, sends one: a request from another site is refused
@@ -67,7 +50,7 @@ async function queryIn(request: NextRequest): Promise<string | Response> {
   if (!/^application\/json(\s*;|$)/i.test(type)) {
     return answer(415, { status: "invalid" });
   }
-  const text = await readCapped(request);
+  const text = await readCapped(request, maxBodyBytes);
   if (text === null) return answer(413, { status: "invalid" });
   let body: unknown;
   try {
@@ -164,7 +147,7 @@ export async function searchRoute(
   }
 
   const names = new Map(boards.value.map(({ id, name }) => [id, name]));
-  const today = boardToday();
+  const today = boardToday(await userTimeZone(request.cookies, accessToken));
   return answer(200, {
     status: "found",
     hits: found.value.map((hit) => hitOf(hit, names, locale, today)),

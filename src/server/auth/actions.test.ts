@@ -117,13 +117,18 @@ describe.each(forms)("$name", ({ submit, beforeApi, values }) => {
     beforeApi();
     apiAccepts();
     expect(await destination(submit({ locale: "nb" }))).toBe("/nb");
-    expect(cookieStore.set.mock.calls.map(([, value]) => value)).toEqual([
-      session.accessToken,
-      session.refreshToken,
+    // The zone saved for whoever was signed in before is deleted.
+    expect(
+      cookieStore.set.mock.calls.map(([name, value]) => [name, value]),
+    ).toEqual([
+      ["tb_access", session.accessToken],
+      ["tb_refresh", session.refreshToken],
+      ["tb_zone", ""],
     ]);
     for (const [, , options] of cookieStore.set.mock.calls) {
       expect(options).toMatchObject({ httpOnly: true, sameSite: "lax" });
     }
+    expect(cookieStore.set.mock.calls[2]?.[2]).toMatchObject({ maxAge: 0 });
   });
 
   it.each([
@@ -145,7 +150,7 @@ describe.each(forms)("$name", ({ submit, beforeApi, values }) => {
     expect(await submit({ locale: "en", next, fromScript: "1" })).toEqual({
       goTo: path,
     });
-    expect(cookieStore.set).toHaveBeenCalledTimes(2);
+    expect(cookieStore.set).toHaveBeenCalledTimes(3);
   });
 
   it("does not let the form say where to go", async () => {

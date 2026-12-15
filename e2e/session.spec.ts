@@ -18,7 +18,8 @@ const refreshCookie = "__Host-tb_refresh";
 async function sessionCookies(context: BrowserContext) {
   return Object.fromEntries(
     (await context.cookies())
-      .filter(({ name }) => name.includes("tb_"))
+      // The tokens, not the time zone's cookies (src/lib/zone).
+      .filter(({ name }) => /tb_(access|refresh)$/.test(name))
       .map(({ name, value }) => [name, value]),
   );
 }
@@ -317,7 +318,11 @@ test.describe("signing out", () => {
     return { seen: () => seen, forget: () => (seen = false) };
   }
 
-  const isSignOut = (sent: Request) => sent.method() === "POST";
+  // The sign-out's POST, not another: a signed-in page also posts the
+  // browser's time zone when it loads (src/components/zone).
+  const isSignOut = (sent: Request) =>
+    sent.method() === "POST" &&
+    new URL(sent.url()).pathname.endsWith("/sign-out");
 
   /** Holds the sign-out back until the test lets it go. */
   async function holdSignOut(page: Page) {

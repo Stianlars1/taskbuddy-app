@@ -35,10 +35,11 @@ const signInHeading = (page: Page) =>
 const textOf = (page: Page) =>
   page.evaluate(() => document.documentElement.textContent);
 
+/** The session's cookies and the zone saved for the user, which signing out deletes. */
 const sessionCookies = async (context: BrowserContext) =>
   (await context.cookies())
     .map(({ name }) => name)
-    .filter((name) => name.includes("tb_"));
+    .filter((name) => /tb_(access|refresh|zone)$/.test(name));
 
 /** Where the page begins, which is where the sidebar ends. */
 const contentLeft = (page: Page) =>

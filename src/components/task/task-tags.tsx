@@ -163,19 +163,6 @@ export function TagField({
                 maxLength={1000}
               />
               <CommandList className="max-h-64">
-                {offerNew && (
-                  <CommandGroup>
-                    <CommandItem
-                      value={`new:${name}`}
-                      onSelect={() => add(name)}
-                    >
-                      <Plus aria-hidden="true" />
-                      <span className="min-w-0 truncate">
-                        {t("create", { name })}
-                      </span>
-                    </CommandItem>
-                  </CommandGroup>
-                )}
                 {suggestions.length > 0 && (
                   <CommandGroup heading={t("yours")}>
                     {suggestions.map((one) => (
@@ -194,6 +181,21 @@ export function TagField({
                         <span className="min-w-0 truncate">{one}</span>
                       </CommandItem>
                     ))}
+                  </CommandGroup>
+                )}
+                {/* Last: the first item is the one Enter takes, and a tag the
+                    user has wins over a new one ("øko" is Økonomi). */}
+                {offerNew && (
+                  <CommandGroup>
+                    <CommandItem
+                      value={`new:${name}`}
+                      onSelect={() => add(name)}
+                    >
+                      <Plus aria-hidden="true" />
+                      <span className="min-w-0 truncate">
+                        {t("create", { name })}
+                      </span>
+                    </CommandItem>
                   </CommandGroup>
                 )}
               </CommandList>

@@ -34,9 +34,14 @@ async function fillSignUp(page: Page, account: TestAccount) {
   await fillSignIn(page, account);
 }
 
+// The session's two cookies. The time zone's (src/lib/zone) are no session:
+// the browser's zone is kept after signing out; the saved zone is not.
+const sessionCookie = /tb_(access|refresh)$/;
+const userCookie = /tb_(access|refresh|zone)$/;
+
 async function expectSession(page: Page) {
   const cookies = (await page.context().cookies()).filter(({ name }) =>
-    name.includes("tb_"),
+    sessionCookie.test(name),
   );
   expect(cookies.map(({ name }) => name).sort()).toEqual([
     "__Host-tb_access",
@@ -54,7 +59,7 @@ async function expectSession(page: Page) {
 
 async function expectNoSession(page: Page) {
   const names = (await page.context().cookies()).map(({ name }) => name);
-  expect(names.filter((name) => name.includes("tb_"))).toEqual([]);
+  expect(names.filter((name) => userCookie.test(name))).toEqual([]);
 }
 
 /** The text that belongs to a field, as a screen reader finds it. */
@@ -165,7 +170,14 @@ test.describe("signing in", () => {
     const account = await existingAccount(request, newAccount("slow"));
     let posts = 0;
     page.on("request", (sent) => {
-      if (sent.method() === "POST") posts += 1;
+      // The form's own posts (an action posts to the page's address), not the
+      // first page's report of the time zone.
+      if (
+        sent.method() === "POST" &&
+        new URL(sent.url()).pathname === "/en/sign-in"
+      ) {
+        posts += 1;
+      }
     });
     await page.goto("/en/sign-in");
     await fillSignIn(page, account);
