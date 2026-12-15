@@ -97,6 +97,7 @@ describe("a patch", () => {
         priority: "HIGH",
         assigneeId: null,
         statusId: 7,
+        tags: [],
       },
     });
     // Trimmed, and no due date: the task keeps having none.
@@ -166,7 +167,7 @@ describe("a patch", () => {
   });
 
   it.each([
-    ["an unknown field", { changes: { tags: ["x"] } }],
+    ["an unknown field", { changes: { labels: ["x"] } }],
     ["a day before 1970-01-02", { changes: { dueDate: "1970-01-01" } }],
     ["a title with a tab", { changes: { title: "a\tb" } }],
     ["a board id that cannot be one", { boardId: "../1" }],

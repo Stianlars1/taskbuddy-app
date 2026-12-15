@@ -4,6 +4,8 @@ import {
   changesBetween,
   editedAfterSave,
   isUnchanged,
+  maxTags,
+  sameTags,
   taskChangesSchema,
   type TaskValues,
 } from "./edit";
@@ -14,6 +16,7 @@ const saved: TaskValues = {
   priority: "MEDIUM",
   assigneeId: 1,
   statusId: 7,
+  tags: ["Design", "Kunde"],
 };
 
 describe("changesBetween", () => {
@@ -73,7 +76,16 @@ describe("taskChangesSchema", () => {
   });
 
   it.each([
-    ["an unknown field", { tags: ["x"] }],
+    ["an unknown field", { labels: ["x"] }],
+    ["tags that are not a list", { tags: "Design" }],
+    ["tags as null", { tags: null }],
+    ["an empty tag", { tags: ["Design", "  "] }],
+    ["a tag with a line break", { tags: ["a\nb"] }],
+    ["a tag over 255 characters", { tags: ["x".repeat(256)] }],
+    [
+      "more than 30 tags",
+      { tags: Array.from({ length: 31 }, (_, i) => `t${i}`) },
+    ],
     ["a day that does not exist", { dueDate: "2026-02-30" }],
     ["a day before 1970-01-02", { dueDate: "1970-01-01" }],
     ["a day not written YYYY-MM-DD", { dueDate: "2026-3-1" }],
@@ -86,10 +98,41 @@ describe("taskChangesSchema", () => {
     expect(taskChangesSchema.safeParse(changes).success).toBe(false);
   });
 
+  it("takes tags as names, trimmed, none included", () => {
+    expect(taskChangesSchema.parse({ tags: [" Design "] })).toEqual({
+      tags: ["Design"],
+    });
+    expect(taskChangesSchema.parse({ tags: [] })).toEqual({ tags: [] });
+    const thirty = Array.from({ length: maxTags }, (_, i) => `t${i}`);
+    expect(taskChangesSchema.safeParse({ tags: thirty }).success).toBe(true);
+  });
+
   it("takes 255 emoji as a title", () => {
     expect(
       taskChangesSchema.safeParse({ title: "😀".repeat(255) }).success,
     ).toBe(true);
+  });
+});
+
+describe("tags", () => {
+  it("are a change only when the set of names is another", () => {
+    expect(isUnchanged(saved, { ...saved, tags: ["Kunde", "Design"] })).toBe(
+      true,
+    );
+    expect(sameTags(["a", "b"], ["b", "a"])).toBe(true);
+    expect(sameTags(["a"], ["A"])).toBe(false);
+    expect(sameTags(["a", "a"], ["a", "b"])).toBe(false);
+    expect(
+      changesBetween(saved, { ...saved, tags: ["Design", "Ny"] }).changes,
+    ).toEqual({ tags: ["Design", "Ny"] });
+    expect(changesBetween(saved, { ...saved, tags: [] }).changes).toEqual({
+      tags: [],
+    });
+  });
+
+  it("are left out of the patch when only another field changed", () => {
+    const { changes } = changesBetween(saved, { ...saved, priority: "LOW" });
+    expect("tags" in changes).toBe(false);
   });
 });
 
@@ -121,6 +164,23 @@ describe("editedAfterSave", () => {
     expect(next.priority).toBe("LOW");
     expect(next.title).toBe("Ny tittel");
     expect(changesBetween(now, next).changes).toEqual({ priority: "LOW" });
+  });
+
+  it("takes the server's tags, unless they were changed during the save", () => {
+    const sentTags = { ...saved, tags: ["Design", "ny"] };
+    const nowTags = { ...saved, tags: ["Design", "Ny"] };
+    expect(
+      editedAfterSave(sentTags, sentTags, nowTags, nowTags, true).tags,
+    ).toEqual(["Design", "Ny"]);
+    // A copy with the same names is not a change made during the save.
+    const copy = { ...sentTags, tags: [...sentTags.tags] };
+    expect(
+      editedAfterSave(copy, sentTags, nowTags, nowTags, true).tags,
+    ).toEqual(["Design", "Ny"]);
+    const during = { ...sentTags, tags: ["Design"] };
+    expect(
+      editedAfterSave(during, sentTags, nowTags, nowTags, true).tags,
+    ).toEqual(["Design"]);
   });
 
   it("leaves fields the server did not send as edited", () => {

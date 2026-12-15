@@ -10,9 +10,8 @@ import { TaskPanelContents } from "@/components/task/task-panel-contents";
 import { TaskTrash } from "@/components/task/task-trash";
 import { Skeleton } from "@/components/ui/skeleton";
 import { boardFacts } from "@/lib/board/columns";
-import { boardTimeZone } from "@/lib/board/time-zone";
+import { boardToday } from "@/lib/board/time-zone";
 import { laneViews } from "@/lib/board/view";
-import { todayIn } from "@/lib/date/calendar";
 import { taskInAddress, taskParam } from "@/lib/task/url";
 import { getMyBoard } from "@/server/boards/my-boards";
 import { getMyTask } from "@/server/tasks/my-tasks";
@@ -53,7 +52,7 @@ async function Board({
     getMessages(),
   ]);
   // After the board is read: a day depends on the request, not on the build.
-  const today = todayIn(boardTimeZone);
+  const today = boardToday();
   const facts = boardFacts(board, today);
 
   return (

@@ -166,11 +166,23 @@ describe("patchTask", () => {
     },
   );
 
+  it("sends the tags by name, none as an empty list", async () => {
+    fetchMock.mockImplementation(async () => Response.json(task));
+    await patchTask("token", 40, { tags: ["Design", "a,b"] });
+    await patchTask("token", 40, { tags: [] });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      tags: ["Design", "a,b"],
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({
+      tags: [],
+    });
+  });
+
   it("never sends a key it does not know", async () => {
     fetchMock.mockResolvedValue(Response.json(task));
     await patchTask("token", 40, {
       assigneeId: 1,
-      ...({ tags: ["x"] } as object),
+      ...({ labels: ["x"] } as object),
     });
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
       assigneeId: 1,
