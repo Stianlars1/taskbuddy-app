@@ -13,7 +13,7 @@ import {
 } from "@/lib/zone/zone";
 
 import { isApiError } from "../api/errors";
-import { chooseTimeZone } from "../api/time-zone";
+import { chooseTimeZone, getTimeZone } from "../api/time-zone";
 import { withAccessToken } from "../session/with-access-token";
 import { readZoneCookies, writeSavedZone } from "./cookies";
 
@@ -41,6 +41,14 @@ export type ZoneChoiceResult =
   | { status: "saved"; zone: string; mode: ZoneMode }
   | { status: "invalid" | "failed" };
 
+/** A token the API does not take goes on to withAccessToken: sign-in. */
+function failed(error: unknown): ZoneChoiceResult {
+  if (!isApiError(error) || error.kind === "unauthorized") throw error;
+  // The error names the kind and the status, not the request or token.
+  console.error("Choosing the time zone failed.", error);
+  return { status: "failed" };
+}
+
 /**
  * Saves the choice with the API (`PUT /api/v2/time-zone`) and its answer in
  * the zone cookie, which the render reads. A missing session ends in sign-in.
@@ -61,12 +69,20 @@ export async function chooseZoneAction(
       try {
         answer = await chooseTimeZone(token, mode, zone);
       } catch (error) {
-        // A token the API does not take goes on to withAccessToken: sign-in.
-        if (!isApiError(error) || error.kind === "unauthorized") throw error;
-        if (error.kind === "validation") return { status: "invalid" };
-        // The error names the kind and the status, not the request or token.
-        console.error("Choosing the time zone failed.", error);
-        return { status: "failed" };
+        if (!isApiError(error) || error.kind !== "validation") {
+          return failed(error);
+        }
+        if (mode === "MANUAL") return { status: "invalid" };
+        // AUTO in a browser zone this server knows and the API (the JVM's
+        // zones) does not: AUTO is saved with the zone the API has, and the
+        // days are counted in the browser's zone, as the report's route does.
+        try {
+          const stored = await getTimeZone(token);
+          await chooseTimeZone(token, "AUTO", stored.timeZone);
+        } catch (second) {
+          return failed(second);
+        }
+        answer = { timeZone: zone, timeZoneMode: "AUTO" as const };
       }
       // The API's zones are the JVM's; one this server cannot count in is
       // not saved (as in the report's route).

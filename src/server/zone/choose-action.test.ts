@@ -6,6 +6,7 @@ import { readSavedZone } from "@/lib/zone/zone";
 import { ApiError } from "../api/errors";
 
 const chooseTimeZone = vi.fn();
+const getTimeZone = vi.fn();
 const jar = new Map<string, string>();
 const store = {
   get: (name: string) =>
@@ -14,7 +15,7 @@ const store = {
 };
 
 vi.mock("next/headers", () => ({ cookies: async () => store }));
-vi.mock("../api/time-zone", () => ({ chooseTimeZone }));
+vi.mock("../api/time-zone", () => ({ chooseTimeZone, getTimeZone }));
 // The session is not what is tested here: the call gets a token.
 vi.mock("../session/with-access-token", () => ({
   withAccessToken: (call: (token: string) => Promise<unknown>) => call("token"),
@@ -26,6 +27,7 @@ const saved = () => readSavedZone(jar.get("tb_zone"));
 
 beforeEach(() => {
   chooseTimeZone.mockReset();
+  getTimeZone.mockReset();
   jar.clear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -100,6 +102,52 @@ describe("choosing a zone", () => {
     await expect(
       chooseZoneAction({ mode: "MANUAL", zone: "Europe/Kyiv" }, "nb"),
     ).resolves.toEqual({ status: "invalid" });
+    expect(jar.size).toBe(0);
+  });
+
+  it("goes back to AUTO in a browser zone the API does not know, as the report does", async () => {
+    // The API's zones are the JVM's: a newer one of the browser's is refused.
+    // AUTO is saved with the zone the API has, and the days are counted in
+    // the browser's zone, which this server knows (as in the zone route).
+    chooseTimeZone.mockImplementation(
+      async (_token: string, mode: string, zone: string) => {
+        if (zone === "Pacific/Kanton") {
+          throw new ApiError("validation", { status: 400 });
+        }
+        return { timeZone: zone, timeZoneMode: mode };
+      },
+    );
+    getTimeZone.mockResolvedValue({
+      timeZone: "Pacific/Kiritimati",
+      timeZoneMode: "MANUAL",
+    });
+    await expect(
+      chooseZoneAction({ mode: "AUTO", zone: "Pacific/Kanton" }, "en"),
+    ).resolves.toEqual({
+      status: "saved",
+      zone: "Pacific/Kanton",
+      mode: "AUTO",
+    });
+    expect(chooseTimeZone).toHaveBeenLastCalledWith(
+      "token",
+      "AUTO",
+      "Pacific/Kiritimati",
+    );
+    expect(saved()).toEqual({
+      mode: "AUTO",
+      zone: "Pacific/Kanton",
+      browser: "Pacific/Kanton",
+    });
+  });
+
+  it("changes nothing when AUTO in an unknown zone cannot be saved either", async () => {
+    chooseTimeZone.mockRejectedValue(
+      new ApiError("validation", { status: 400 }),
+    );
+    getTimeZone.mockRejectedValue(new ApiError("network"));
+    await expect(
+      chooseZoneAction({ mode: "AUTO", zone: "Pacific/Kanton" }, "en"),
+    ).resolves.toEqual({ status: "failed" });
     expect(jar.size).toBe(0);
   });
 
