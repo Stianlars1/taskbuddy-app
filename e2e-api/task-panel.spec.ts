@@ -113,7 +113,8 @@ test("a task made through the API opens in the panel with what it holds", async 
     "Medium",
     // With the hint of the clear button beside the date (editing, APP-2).
     "Jan 6, 2020, overdueRemove to save without a due date",
-    "Design",
+    // The tag, with the button that adds one (editing, APP-4).
+    "DesignAdd",
     "KNKari Nordmann",
   ]);
   const text = dialog.locator("[data-task-text]");

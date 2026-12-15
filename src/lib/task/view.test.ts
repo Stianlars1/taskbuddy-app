@@ -74,6 +74,7 @@ describe("taskView", () => {
         priority: "MEDIUM",
         assigneeId: 1,
         statusId: 2,
+        tags: ["Design"],
       },
       // The lanes only, in their order: not the bin, not a status it does
       // not know.

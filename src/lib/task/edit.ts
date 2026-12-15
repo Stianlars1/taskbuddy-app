@@ -38,6 +38,16 @@ export const dueDaySchema = z
   .string()
   .refine((day) => isCalendarDay(day) && day >= firstDueDay);
 
+/** The most tags a task takes (the API's limit). */
+export const maxTags = 30;
+
+/**
+ * A tag's name, as the API takes it: by the rules of a title (a tag's column
+ * is as long). The API finds a tag by its exact name and adds one it does not
+ * have.
+ */
+export const tagNameSchema = titleSchema;
+
 /** The fields of a task the panel edits, as the task has them. */
 export type TaskValues = {
   title: string;
@@ -46,6 +56,8 @@ export type TaskValues = {
   /** Today only the task's owner (the user) can be assigned. */
   assigneeId: number | null;
   statusId: number | null;
+  /** The tags' names. */
+  tags: string[];
 };
 
 export function taskValuesOf(task: Task): TaskValues {
@@ -55,18 +67,38 @@ export function taskValuesOf(task: Task): TaskValues {
     priority: task.priority,
     assigneeId: task.assignee?.id ?? null,
     statusId: task.statusId,
+    tags: task.tags.map(({ name }) => name),
   };
+}
+
+/** True when both hold the same names, in any order. */
+export function sameTags(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const sorted = (list: readonly string[]) => [...list].sort();
+  const [x, y] = [sorted(a), sorted(b)];
+  return x.every((name, index) => name === y[index]);
+}
+
+/** Whether a field holds the same value in both: tags by their names. */
+export function sameField(
+  field: keyof TaskValues,
+  a: TaskValues,
+  b: TaskValues,
+): boolean {
+  return field === "tags" ? sameTags(a.tags, b.tags) : a[field] === b[field];
 }
 
 /**
  * A patch of a task: a field left out is left as it is, `null` removes the
- * due date, the priority or the assignee.
+ * due date, the priority or the assignee. `tags` are the task's tags after the
+ * patch, by name (`[]`: none).
  */
 export type TaskChanges = {
   title?: string;
   dueDate?: CalendarDay | null;
   priority?: Priority | null;
   assigneeId?: number | null;
+  tags?: string[];
 };
 
 export const taskChangesSchema = z.strictObject({
@@ -80,6 +112,7 @@ export const taskChangesSchema = z.strictObject({
     .max(Number.MAX_SAFE_INTEGER)
     .nullable()
     .optional(),
+  tags: z.array(tagNameSchema).max(maxTags).optional(),
 });
 
 /**
@@ -100,6 +133,7 @@ export function changesBetween(
   if (edited.assigneeId !== saved.assigneeId) {
     changes.assigneeId = edited.assigneeId;
   }
+  if (!sameTags(edited.tags, saved.tags)) changes.tags = edited.tags;
   const status =
     edited.statusId !== null && edited.statusId !== saved.statusId
       ? { statusId: edited.statusId }
@@ -114,6 +148,7 @@ export const taskFields = [
   "priority",
   "assigneeId",
   "statusId",
+  "tags",
 ] as const satisfies readonly (keyof TaskValues)[];
 
 /**
@@ -134,7 +169,7 @@ export function editedAfterSave(
   for (const field of taskFields) {
     if (!(field in saved)) continue;
     if (field === "statusId" && !statusSaved) continue;
-    if (edited[field] !== sent[field]) continue;
+    if (!sameField(field, edited, sent)) continue;
     (next as Record<string, unknown>)[field] = now[field];
   }
   return next;

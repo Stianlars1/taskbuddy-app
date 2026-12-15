@@ -14,7 +14,7 @@ import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, useId, useRef, useState, useTransition } from "react";
 import { enUS, nb } from "react-day-picker/locale";
 
-import { PriorityBars, tagColour } from "@/components/board/board-card";
+import { PriorityBars } from "@/components/board/board-card";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -38,6 +38,7 @@ import {
   editedAfterSave,
   firstDueDay,
   isUnchanged,
+  sameField,
   taskFields,
   type TaskValues,
   titleSchema,
@@ -47,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { type SaveTaskResult, saveTaskAction } from "@/server/tasks/actions";
 
 import { TaskChecklist } from "./task-checklist";
+import { TagField } from "./task-tags";
 import {
   Attachments,
   bodyClass,
@@ -59,10 +61,10 @@ import { TaskPanelHead, TaskPanelTitle, useUnsavedChanges } from "./task-panel";
 import { DeleteTaskButton } from "./task-trash";
 
 // The task in the panel, with its title, status, priority, due date and
-// assignee editable. Nothing is written until Save: then only the fields that
-// changed go to the API, and the status as a move on the board. The checklist
-// and Delete are written at once (task-checklist.tsx, task-trash.tsx). Tags
-// and the text stay read only here (their own pieces of work).
+// assignee and tags editable. Nothing is written until Save: then only the
+// fields that changed go to the API, and the status as a move on the board.
+// The checklist and Delete are written at once (task-checklist.tsx,
+// task-trash.tsx). The text stays read only here (its own piece of work).
 
 /** The signed-in user: today the one person a task can be assigned to. */
 export type Me = { id: number; initials: string; name: string };
@@ -95,7 +97,7 @@ function follow(
 ): TaskValues {
   const result = { ...edited };
   for (const field of taskFields) {
-    if (edited[field] === base[field]) {
+    if (sameField(field, edited, base)) {
       (result as Record<string, unknown>)[field] = next[field];
     }
   }
@@ -414,26 +416,6 @@ function DueField({
   );
 }
 
-function Tags({ tags }: { tags: TaskView["tags"] }) {
-  const t = useTranslations("TaskPanel");
-  if (tags.length === 0) return <Muted>{t("noTags")}</Muted>;
-  return (
-    <ul className="flex flex-wrap gap-1">
-      {tags.map((tag) => (
-        <li
-          key={tag.id}
-          className={cn(
-            "inline-flex h-5 items-center rounded-full px-2 text-xs/5 font-medium whitespace-nowrap",
-            tagColour[tag.tone],
-          )}
-        >
-          {tag.name}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** What a save gave, as the form shows it. */
 function messageFor(result: SaveTaskResult): Message | null {
   switch (result.status) {
@@ -633,7 +615,12 @@ export function TaskEditor({
             />
           </Prop>
           <Prop icon={Tag} label={t("TaskPanel.props.tags")}>
-            <Tags tags={task.tags} />
+            <TagField
+              tags={edited.tags}
+              saved={task.tags}
+              locale={locale}
+              onChange={(tags) => change({ tags })}
+            />
           </Prop>
           <Prop icon={UserRound} label={t("TaskPanel.props.assignee")}>
             <AssigneeField

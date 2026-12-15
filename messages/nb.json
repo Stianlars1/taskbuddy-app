@@ -48,6 +48,26 @@
       "ON_HOLD": "Ingenting er på vent.",
       "COMPLETED": "Ingenting er ferdig ennå."
     },
+    "filter": {
+      "region": "Filtrer tavla",
+      "open": "Filter",
+      "openCount": "Filter, {count, plural, one {# filter på} other {# filtre på}}",
+      "priority": "Prioritet",
+      "noPriority": "Ingen prioritet",
+      "due": "Forfallsdato",
+      "overdue": "Forfalt",
+      "week": "Forfaller denne uka",
+      "noDue": "Ingen frist",
+      "assignee": "Ansvarlig",
+      "unassigned": "Ingen ansvarlig",
+      "unnamed": "Uten navn",
+      "tags": "Tagger",
+      "noTags": "Ingen tagger på denne tavla.",
+      "remove": "Fjern filteret {name}",
+      "clear": "Fjern filtrene",
+      "shown": "Viser {shown} av {total, plural, one {# oppgave} other {# oppgaver}}",
+      "emptyLane": "Ingen oppgaver her passer filteret."
+    },
     "cardCount": "{count, plural, one {# oppgave} other {# oppgaver}}",
     "tags": "Tagger",
     "due": {
@@ -113,9 +133,26 @@
       "tags": "Tagger",
       "assignee": "Ansvarlig"
     },
+    "tags": {
+      "list": "Oppgavens tagger",
+      "remove": "Fjern taggen {name}",
+      "add": "Legg til",
+      "addFirst": "Legg til tagg",
+      "pick": "Legg til tagg",
+      "placeholder": "Finn eller lag en tagg",
+      "create": "Lag «{name}»",
+      "yours": "Taggene dine",
+      "loading": "Leser taggene dine …",
+      "unread": "Taggene dine kunne ikke leses. Skriv et navn for å legge til en tagg.",
+      "typeToAdd": "Skriv et navn for å legge til en tagg.",
+      "problems": {
+        "invalid": "En tagg er 1 til 255 tegn på én linje, uten tabulatorer eller andre kontrolltegn.",
+        "there": "Oppgaven har denne taggen allerede.",
+        "full": "En oppgave kan ha høyst {max} tagger."
+      }
+    },
     "noPriority": "Ingen",
     "noDue": "Ingen frist",
-    "noTags": "Ingen tagger",
     "noAssignee": "Ingen",
     "unnamed": "Uten navn",
     "due": {

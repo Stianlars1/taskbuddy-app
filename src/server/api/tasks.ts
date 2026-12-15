@@ -55,7 +55,13 @@ export function getTask(accessToken: string, taskId: number): Promise<Task> {
   });
 }
 
-const changeKeys = ["title", "dueDate", "priority", "assigneeId"] as const;
+const changeKeys = [
+  "title",
+  "dueDate",
+  "priority",
+  "assigneeId",
+  "tags",
+] as const;
 
 /**
  * Changes the fields in `changes`, and gives the task as it then is. Only the

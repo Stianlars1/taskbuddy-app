@@ -5,8 +5,8 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { routing } from "@/i18n/routing";
-import { boardTimeZone } from "@/lib/board/time-zone";
-import { dueState, formatDay, todayIn } from "@/lib/date/calendar";
+import { boardToday } from "@/lib/board/time-zone";
+import { dueState, formatDay } from "@/lib/date/calendar";
 import { queryOf, statusCodeOf } from "@/lib/search/query";
 import type { ApiHit, Hit, SearchAnswer } from "@/lib/search/schema";
 
@@ -164,7 +164,7 @@ export async function searchRoute(
   }
 
   const names = new Map(boards.value.map(({ id, name }) => [id, name]));
-  const today = todayIn(boardTimeZone);
+  const today = boardToday();
   return answer(200, {
     status: "found",
     hits: found.value.map((hit) => hitOf(hit, names, locale, today)),
