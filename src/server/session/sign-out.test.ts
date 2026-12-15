@@ -224,7 +224,13 @@ describe("the session at the API", () => {
     expect(answer).toMatchObject({ status: 303, setCookie: bothDeleted });
   });
 
-  it("waits a few seconds at most", async () => {
+  it("waits 3 seconds at most", async () => {
+    // Fake timers do not reach AbortSignal.timeout: its signal is this one,
+    // aborted by hand as the timeout would.
+    const expiry = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(expiry.signal);
     fetchMock.mockImplementation(
       (_url, init) =>
         new Promise((_resolve, reject) =>
@@ -233,13 +239,20 @@ describe("the session at the API", () => {
           ),
         ),
     );
-    vi.useFakeTimers();
     try {
       const pending = post(fromThisApp);
-      await vi.advanceTimersByTimeAsync(3_000);
-      expect(await pending).toMatchObject({ status: 303 });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(3_000);
+      expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(expiry.signal);
+      expiry.abort(
+        new DOMException("The operation timed out.", "TimeoutError"),
+      );
+      expect(await pending).toMatchObject({
+        status: 303,
+        setCookie: bothDeleted,
+      });
     } finally {
-      vi.useRealTimers();
+      timeout.mockRestore();
     }
   });
 });

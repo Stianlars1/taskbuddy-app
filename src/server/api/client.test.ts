@@ -388,17 +388,22 @@ describe("the v2 error's names", () => {
   });
 
   it.each([
-    ["a code in lower case", { code: "incorrect_password" }],
-    ["a code that is a sentence", { code: "Wrong password, try hunter2" }],
-    ["a code that is not text", { code: 403 }],
+    ["a code in lower case", { code: "incorrect_password" }, undefined],
+    [
+      "a code that is a sentence",
+      { code: "Wrong password, try hunter2" },
+      undefined,
+    ],
+    ["a code that is not text", { code: 403 }, undefined],
     [
       "a reason that is not a name",
       { code: "X", data: { reason: "too short" } },
+      "X",
     ],
-  ])("drops %s", async (_, body) => {
+  ])("drops %s", async (_, body, code) => {
     answer(403, JSON.stringify(body), "application/json");
     const error = await failure(anything());
-    expect(error.code === undefined || error.code === "X").toBe(true);
+    expect(error.code).toBe(code);
     expect(error.reason).toBeUndefined();
   });
 

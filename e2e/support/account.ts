@@ -196,6 +196,9 @@ export type SessionLog = {
   signOuts: { withAuthorization: boolean }[];
   everywhere: number;
   passwordChanges: number;
+  /** Password changes and deletions asked for, answered or not. */
+  passwordAttempts: number;
+  deleteAttempts: number;
   deleted: boolean;
 };
 

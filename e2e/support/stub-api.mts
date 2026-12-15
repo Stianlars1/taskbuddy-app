@@ -782,6 +782,9 @@ type SessionLog = {
   everywhere: number;
   /** How many times the password was changed. */
   passwordChanges: number;
+  /** How many password changes and deletions were asked for, answered or not. */
+  passwordAttempts: number;
+  deleteAttempts: number;
   /** Whether the account was deleted. */
   deleted: boolean;
   /** While true, sign-out fails with 500 (the API's own fault). */
@@ -802,6 +805,8 @@ function sessionLogOf(email: string): SessionLog {
       signOuts: [],
       everywhere: 0,
       passwordChanges: 0,
+      passwordAttempts: 0,
+      deleteAttempts: 0,
       deleted: false,
       signOutFails: false,
       everywhereFails: false,
@@ -864,8 +869,22 @@ async function answerSessions(
     if (typeof body.busyDeletes === "number")
       log.busyDeletes = body.busyDeletes;
     if (typeof body.late === "number") log.late = body.late;
-    const { signOuts, everywhere, passwordChanges, deleted } = log;
-    json(response, 200, { signOuts, everywhere, passwordChanges, deleted });
+    const {
+      signOuts,
+      everywhere,
+      passwordChanges,
+      passwordAttempts,
+      deleteAttempts,
+      deleted,
+    } = log;
+    json(response, 200, {
+      signOuts,
+      everywhere,
+      passwordChanges,
+      passwordAttempts,
+      deleteAttempts,
+      deleted,
+    });
     return true;
   }
 
@@ -905,8 +924,10 @@ async function answerSessions(
   if (account === "unauthorized") {
     return (fail(response, 401, "UNAUTHENTICATED"), true);
   }
-  if (account.away) return (response.destroy(), true);
   const log = sessionLogOf(account.email);
+  if (route === "PUT /api/v2/me/password") log.passwordAttempts += 1;
+  if (route === "DELETE /api/v2/me") log.deleteAttempts += 1;
+  if (account.away) return (response.destroy(), true);
 
   // Access tokens stay valid until they expire, as in the API.
   if (route === "POST /api/v2/auth/sign-out-everywhere") {

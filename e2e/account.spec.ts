@@ -8,6 +8,7 @@ import {
 
 import {
   existingAccount,
+  inStub,
   newAccount,
   sessionInStub,
   signIn,
@@ -161,6 +162,8 @@ test.describe("Settings › Password", () => {
 
     const current = form.getByLabel("Current password");
     await expect(current).toHaveAccessibleDescription("Wrong password.");
+    // Read out though the focus was already on the field.
+    await expect(form.getByRole("alert")).toHaveText("Wrong password.");
     await expect(current).toBeFocused();
     // What was typed stays, to be corrected.
     await expect(form.getByLabel("Repeat new password")).toHaveValue(
@@ -282,6 +285,10 @@ test.describe("Settings › Account", () => {
     await expect(password).toHaveAccessibleDescription(
       "Wrong password. The account is not deleted.",
     );
+    // Read out though the focus was already on the field.
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Wrong password. The account is not deleted.",
+    );
     await expect(dialog).toBeVisible();
     await expect(password).toBeFocused();
     expect((await sessionInStub(request, account)).deleted).toBe(false);
@@ -326,10 +333,213 @@ test.describe("Settings › Account", () => {
   });
 
   test("the notice is only for a deleted account", async ({ page }) => {
-    await page.goto("/en/sign-in");
-    await expect(signInHeading(page)).toBeVisible();
-    await expect(page.getByText("Your account is deleted.")).toHaveCount(0);
+    for (const address of [
+      "/en/sign-in",
+      "/en/sign-in?notice=other",
+      "/en/sign-in?notice=Deleted",
+      "/en/sign-in?notice=deleted%20",
+    ]) {
+      await page.goto(address);
+      await expect(signInHeading(page)).toBeVisible();
+      await expect(page.getByText("Your account is deleted.")).toHaveCount(0);
+    }
     await page.goto("/nb/sign-in?notice=deleted");
     await expect(page.getByRole("status")).toContainText("Kontoen er slettet.");
   });
+});
+
+test.describe("Settings › Password and Account, while an answer is on its way", () => {
+  /** Fills the password form with a change the API takes. */
+  async function fillPasswordForm(page: Page, account: TestAccount) {
+    const form = passwordForm(page);
+    await form.getByLabel("Current password").fill(account.password);
+    await form.getByLabel("New password", { exact: true }).fill(nextPassword);
+    await form.getByLabel("Repeat new password").fill(nextPassword);
+    return form;
+  }
+
+  test("a password change is sent once, however often it is pressed", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    await openSettings(page, account);
+    await sessionInStub(request, account, { late: 3000 });
+    const form = await fillPasswordForm(page, account);
+    await form.getByLabel("Repeat new password").press("Enter");
+    const button = form.getByRole("button", { name: "Changing password…" });
+    await expect(button).toBeVisible();
+    await form.getByLabel("Repeat new password").press("Enter");
+    await button.press("Enter");
+    await expect(form.getByRole("status")).toHaveText(
+      "Your password is changed. You are signed out on other devices.",
+    );
+    expect(await sessionInStub(request, account)).toMatchObject({
+      passwordAttempts: 1,
+      passwordChanges: 1,
+    });
+  });
+
+  test("a password change without an answer does not claim it failed", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    await openSettings(page, account);
+    const form = await fillPasswordForm(page, account);
+    await inStub(request, account, { away: true });
+    await form.getByRole("button", { name: "Change password" }).click();
+    await expect(form.getByRole("status")).toHaveText(
+      "We could not tell whether your password was changed. If the old one no longer works, sign in with the new one.",
+    );
+    expect((await sessionInStub(request, account)).passwordAttempts).toBe(1);
+  });
+
+  test("while the account is deleted, nothing closes the dialog or sends twice", async ({
+    page,
+    context,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    await openSettings(page, account);
+    await sessionInStub(request, account, { late: 3000 });
+    await page.getByRole("button", { name: "Delete the account…" }).click();
+    const dialog = page.getByRole("alertdialog");
+    const password = dialog.getByLabel("Your password");
+    await password.fill(account.password);
+    await password.press("Enter");
+    const deleting = dialog.getByRole("button", {
+      name: "Deleting the account…",
+    });
+    await expect(deleting).toBeVisible();
+    // The button again (Enter in the read-only field submits nothing).
+    await deleting.press("Enter");
+    // Still open, and not on its way out (a closing dialog is visible while
+    // it fades).
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveAttribute("data-state", "open");
+    // Cancel is aria-disabled meanwhile: pressed from the keyboard all the same.
+    await dialog.getByRole("button", { name: "Cancel" }).focus();
+    await page.keyboard.press("Space");
+    await expect(dialog).toHaveAttribute("data-state", "open");
+    await expect(
+      dialog.getByRole("button", { name: "Deleting the account…" }),
+    ).toBeVisible();
+    await expect(page).toHaveURL("/en/sign-in?notice=deleted");
+    expect(await sessionCookies(context)).toEqual({});
+    expect(await sessionInStub(request, account)).toMatchObject({
+      deleteAttempts: 1,
+      deleted: true,
+    });
+  });
+
+  test("a deletion without an answer does not claim it failed", async ({
+    page,
+    request,
+  }) => {
+    const account = await existingAccount(request);
+    await openSettings(page, account);
+    await page.getByRole("button", { name: "Delete the account…" }).click();
+    const dialog = page.getByRole("alertdialog");
+    const password = dialog.getByLabel("Your password");
+    await password.fill(account.password);
+    await inStub(request, account, { away: true });
+    await password.press("Enter");
+    await expect(password).toHaveAccessibleDescription(
+      "We could not tell whether the account was deleted. Reload the page to see.",
+    );
+    await expect(dialog).toBeVisible();
+    expect((await sessionInStub(request, account)).deleteAttempts).toBe(1);
+  });
+});
+
+test.describe("Settings › Password and Account, with a session the API no longer takes", () => {
+  /** An access token that looks valid for an hour, which the API does not know. */
+  function unknownAccessToken(): string {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const payload = Buffer.from(JSON.stringify({ exp })).toString("base64url");
+    return `e30.${payload}.sig`;
+  }
+
+  const controls: [
+    string,
+    (page: Page, account: TestAccount) => Promise<void>,
+  ][] = [
+    [
+      "changing the password",
+      async (page, account) => {
+        const form = passwordForm(page);
+        await form.getByLabel("Current password").fill(account.password);
+        await form
+          .getByLabel("New password", { exact: true })
+          .fill(nextPassword);
+        await form.getByLabel("Repeat new password").fill(nextPassword);
+        await form.getByRole("button", { name: "Change password" }).click();
+      },
+    ],
+    [
+      "signing out everywhere",
+      async (page) => {
+        await page.getByRole("button", { name: "Sign out everywhere" }).click();
+      },
+    ],
+    [
+      "deleting the account",
+      async (page, account) => {
+        await page.getByRole("button", { name: "Delete the account…" }).click();
+        const password = page
+          .getByRole("alertdialog")
+          .getByLabel("Your password");
+        await password.fill(account.password);
+        await password.press("Enter");
+      },
+    ],
+  ];
+
+  for (const [name, act] of controls) {
+    test(`${name} goes to sign-in, with no error on the way`, async ({
+      page,
+      context,
+      request,
+    }) => {
+      const account = await existingAccount(request);
+      await openSettings(page, account);
+      const logged: string[] = [];
+      page.on("console", (message) => {
+        if (message.type() === "error") logged.push(message.text());
+      });
+      // Anything the page says, even for a moment, is kept here, also when
+      // the page is left.
+      const seen: string[] = [];
+      await page.exposeFunction("reportSeen", (text: string) =>
+        seen.push(text),
+      );
+      await page.evaluate(() => {
+        const report = (
+          window as unknown as { reportSeen: (t: string) => void }
+        ).reportSeen;
+        new MutationObserver(() => {
+          for (const node of document.querySelectorAll(
+            '[role="status"], [role="alert"]',
+          )) {
+            const text = node.textContent?.trim();
+            if (text) report(text);
+          }
+        }).observe(document.body, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+      });
+      const access = (await context.cookies()).find(({ name }) =>
+        name.endsWith("tb_access"),
+      );
+      await context.addCookies([{ ...access!, value: unknownAccessToken() }]);
+      await act(page, account);
+      await expect(page).not.toHaveURL("/en/settings");
+      await expect(page).toHaveURL(/\/en(\/sign-in)?(\?|$)/);
+      expect(logged.filter((text) => /failed/.test(text))).toEqual([]);
+      expect(seen).toEqual([]);
+    });
+  }
 });

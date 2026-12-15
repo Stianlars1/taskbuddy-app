@@ -60,8 +60,12 @@ const revokeTimeoutMs = 3_000;
  * same: the token then lives on at the API until it expires.
  *
  * The API is asked first and the cookies go after, in one answer: a refresh
- * that comes in the meantime finds its token revoked. The gate does no session
- * work for this address (gate.ts), so no refreshed pair can come with it.
+ * that starts after the revoke finds its token revoked. The gate does no
+ * session work for this address (gate.ts), so no refreshed pair can come with
+ * it. This narrows the race with a renewal and does not close it: a refresh
+ * the same browser started just before (another tab) has rotated the token
+ * already, so the revoke ends the old one and the new one lives on at the API
+ * until it expires. Closing that needs the API to revoke the whole chain.
  *
  * `locale` is the first part of the path, as the visitor wrote it. The address
  * to go to is made from a locale the app has, and from nothing else. `after`
