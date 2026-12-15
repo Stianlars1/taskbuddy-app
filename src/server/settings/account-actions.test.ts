@@ -5,11 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/errors";
 
-// Made up per run, as in e2e/support/account.ts: a literal password in a test
-// reads as a leaked one to a secret scanner.
-const knownPassword = `a1-${randomUUID()}`;
-const nextPassword = `b2-${randomUUID()}`;
-const otherPassword = `c3-${randomUUID()}`;
+// Made up per run, as in e2e/support/account.ts: a password written out in a
+// test reads as a leaked one to a secret scanner.
+const madeUp = (start: string) => `${start}-${randomUUID()}`;
+const knownPassword = madeUp("a1");
+const nextPassword = madeUp("b2");
+const otherPassword = madeUp("c3");
 
 const changePassword = vi.fn();
 const deleteAccount = vi.fn();

@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import {
   type APIRequestContext,
   type BrowserContext,
@@ -10,6 +8,7 @@ import {
 
 import {
   existingAccount,
+  newAccount,
   sessionInStub,
   signIn,
   type TestAccount,
@@ -20,8 +19,8 @@ import { signOutItem } from "./support/shell";
 // Settings › Passord and Konto (APP-2), and signing out through the API's v2
 // sign-out. The stub API keeps a log of what it was asked (`sessionInStub`).
 
-// Made up per run, like the accounts' own passwords (support/account.ts).
-const nextPassword = `b2-${randomUUID()}`;
+// Made up per run, like the accounts' own passwords.
+const { password: nextPassword } = newAccount();
 
 const refreshCookie = "__Host-tb_refresh";
 
