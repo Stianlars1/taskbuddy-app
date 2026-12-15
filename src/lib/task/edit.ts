@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { type Priority, priorities } from "@/lib/board/schema";
 import { type CalendarDay, isCalendarDay } from "@/lib/date/calendar";
+import { textProblem } from "@/lib/rich-text/editor-text";
 
 import type { Task } from "./schema";
 
@@ -99,21 +100,39 @@ export type TaskChanges = {
   priority?: Priority | null;
   assigneeId?: number | null;
   tags?: string[];
+  /** The text (HTML), or null for none. */
+  content?: string | null;
+  /** Only null, and only with `content`: the old plain text is folded into it. */
+  description?: null;
 };
 
-export const taskChangesSchema = z.strictObject({
-  title: titleSchema.optional(),
-  dueDate: dueDaySchema.nullable().optional(),
-  priority: z.enum(priorities).nullable().optional(),
-  assigneeId: z
-    .number()
-    .int()
-    .positive()
-    .max(Number.MAX_SAFE_INTEGER)
-    .nullable()
-    .optional(),
-  tags: z.array(tagNameSchema).max(maxTags).optional(),
-});
+/** A text as the API takes it (V2RichText): see `textProblem`. */
+export const contentSchema = z
+  .string()
+  .refine((html) => html.trim() !== "" && textProblem(html) === null);
+
+export const taskChangesSchema = z
+  .strictObject({
+    title: titleSchema.optional(),
+    dueDate: dueDaySchema.nullable().optional(),
+    priority: z.enum(priorities).nullable().optional(),
+    assigneeId: z
+      .number()
+      .int()
+      .positive()
+      .max(Number.MAX_SAFE_INTEGER)
+      .nullable()
+      .optional(),
+    tags: z.array(tagNameSchema).max(maxTags).optional(),
+    content: contentSchema.nullable().optional(),
+    description: z.null().optional(),
+  })
+  .refine(
+    // The API takes `description: null` only beside a new text: a key that
+    // holds undefined is dropped from the patch, so the value counts.
+    (changes) =>
+      changes.description === undefined || changes.content !== undefined,
+  );
 
 /**
  * What differs between the task as saved and as edited: the patch, with only

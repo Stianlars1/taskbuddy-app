@@ -111,50 +111,90 @@ export const Muted = ({ children }: { children: ReactNode }) => (
 export function Section({
   icon: Icon,
   heading,
+  headingId,
   end,
+  action,
   children,
 }: {
   icon?: typeof Tag;
   heading: string;
+  headingId?: string;
   end?: ReactNode;
+  /** A control beside the heading, not in it (so not in its name). */
+  action?: ReactNode;
   children: ReactNode;
 }) {
+  const title = (
+    <h3
+      id={headingId}
+      className={cn(
+        "flex items-center gap-2 text-sm font-semibold",
+        action && "flex-1",
+      )}
+    >
+      {Icon && (
+        <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+      )}
+      {heading}
+      {end && (
+        <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums">
+          {end}
+        </span>
+      )}
+    </h3>
+  );
   return (
     <section className="flex flex-col gap-2.5">
-      <h3 className="flex items-center gap-2 text-sm font-semibold">
-        {Icon && (
-          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-        )}
-        {heading}
-        {end && (
-          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums">
-            {end}
-          </span>
-        )}
-      </h3>
+      {action ? (
+        <div className="flex items-center gap-2">
+          {title}
+          {action}
+        </div>
+      ) : (
+        title
+      )}
       {children}
     </section>
   );
 }
 
-export function Description({ task }: { task: TaskView }) {
+/**
+ * The task's text. The read view is the server's sanitised render; with
+ * `editor` (task-text.tsx) that takes its place, and `action` (its Edit
+ * button) stands beside the heading.
+ */
+export function Description({
+  task,
+  headingId,
+  action,
+  editor,
+}: {
+  task: TaskView;
+  headingId?: string;
+  action?: ReactNode;
+  editor?: ReactNode;
+}) {
   const t = useTranslations("TaskPanel.description");
+  const tText = useTranslations("TaskPanel.text");
   const { text } = task;
   const html = text?.kind === "html" && text.hasText ? text.html : null;
   const notShown = text !== null && text.kind !== "html";
   const hasText = task.description !== null || html !== null || notShown;
+  const images = task.text?.removedImages ?? 0;
   return (
-    <Section heading={t("heading")}>
-      <div data-task-text="" className="rich-text">
-        {task.description !== null && (
-          <p className="whitespace-pre-wrap">{task.description}</p>
-        )}
-        {html !== null && (
-          // Sanitised on the server (src/lib/rich-text/display.ts).
-          <div dangerouslySetInnerHTML={{ __html: html }} />
-        )}
-        {!hasText && <p className="text-muted-foreground">{t("empty")}</p>}
-      </div>
+    <Section heading={t("heading")} headingId={headingId} action={action}>
+      {editor ?? (
+        <div data-task-text="" className="rich-text">
+          {task.description !== null && (
+            <p className="whitespace-pre-wrap">{task.description}</p>
+          )}
+          {html !== null && (
+            // Sanitised on the server (src/lib/rich-text/display.ts).
+            <div dangerouslySetInnerHTML={{ __html: html }} />
+          )}
+          {!hasText && <p className="text-muted-foreground">{t("empty")}</p>}
+        </div>
+      )}
       {notShown && (
         <p
           data-task-text-not-shown=""
@@ -164,10 +204,15 @@ export function Description({ task }: { task: TaskView }) {
           {t(text.kind)}
         </p>
       )}
-      {task.text && task.text.removedImages > 0 && (
-        <p className="flex items-start gap-2 text-xs text-muted-foreground">
+      {images > 0 && (
+        <p
+          data-task-text-images=""
+          className="flex items-start gap-2 text-xs text-muted-foreground"
+        >
           <ImageOff aria-hidden="true" className="mt-px size-3.5 flex-none" />
-          {t("imagesRemoved", { count: task.text.removedImages })}
+          {editor
+            ? tText("imagesDropped", { count: images })
+            : t("imagesRemoved", { count: images })}
         </p>
       )}
     </Section>
