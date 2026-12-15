@@ -723,7 +723,6 @@
       "manual": "Velg selv",
       "manualHint": "Dagene telles i tidssonen du velger, også på reise.",
       "pick": "Tidssone",
-      "choose": "Velg en tidssone",
       "search": "Søk etter by eller tidssone",
       "empty": "Fant ingen tidssone.",
       "saved": "Lagret. Dagene telles nå i {zone}-tid.",

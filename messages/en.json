@@ -723,7 +723,6 @@
       "manual": "Choose",
       "manualHint": "Your days are counted in the zone you choose, also when you travel.",
       "pick": "Time zone",
-      "choose": "Choose a time zone",
       "search": "Search for a city or time zone",
       "empty": "No time zone found.",
       "saved": "Saved. Your days are now counted in {zone} time.",
