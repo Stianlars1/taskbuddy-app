@@ -243,7 +243,7 @@ test.describe("Deleting a task from the panel", () => {
 
     // Opened while the delete is on its way: the panel waits for it.
     await card(page, "Alpha").click();
-    await expect(panel(page)).toBeVisible();
+    await expect(panel(page)).toHaveAccessibleName("Loading the task …");
     release();
 
     await expect(toast(page)).toHaveText(/“Charlie” was moved to Deleted\./);

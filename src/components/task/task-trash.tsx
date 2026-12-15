@@ -105,7 +105,9 @@ export function TaskTrash({
     // Nothing of an earlier message's Undo is done to this one.
     focusCard.current = null;
     focusDismiss.current = false;
-    focusUndo.current = true;
+    // Not out of a panel opened meanwhile, which keeps the focus in itself.
+    focusUndo.current =
+      document.querySelector('[role="dialog"], [role="alertdialog"]') === null;
     setToast({ ...task, state: "deleted" });
   }, []);
   const trash = useMemo(() => ({ deleted }), [deleted]);

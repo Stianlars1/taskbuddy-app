@@ -316,6 +316,9 @@ export function TaskPanel({
   const openRef = useRef(open);
   const shownRef = useRef(shown);
   useEffect(() => {
+    // Opened again: nothing from an earlier close is run at the next one,
+    // also when it opens before the last close has ended.
+    if (open && !openRef.current) afterClose.current = null;
     openRef.current = open;
     shownRef.current = shown;
     discardRef.current = discard;
