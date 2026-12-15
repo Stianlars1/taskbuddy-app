@@ -108,7 +108,10 @@ export function UserMenu({
             <ThemeOptions labels={texts.theme} titled />
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href="/settings">
+              {/* No prefetch when the menu opens: with an expired access
+                  cookie it would renew the session just as the user signs
+                  out below, and a new pair could outlive the sign-out. */}
+              <Link href="/settings" prefetch={false}>
                 <Settings aria-hidden="true" />
                 {texts.settings}
               </Link>
