@@ -629,6 +629,11 @@ type ZoneState = {
   picked: string | null;
   /** The browser's last report. */
   browser: string | null;
+  /**
+   * The user's own zone (`user_settings.time_zone`): set by a pick, kept after
+   * a switch back to AUTO, which answers it until the browser reports.
+   */
+  own: string | null;
   /** Ids the stub answers with 400, as the API does for one the JVM does not know. */
   unknown: string[];
   /** The browser reports, as sent (also the refused ones), oldest first. */
@@ -641,22 +646,38 @@ const zoneStates = new Map<Account, ZoneState>();
 function zoneOf(account: Account): ZoneState {
   let state = zoneStates.get(account);
   if (!state) {
-    state = { picked: null, browser: null, unknown: [], reports: [], reads: 0 };
+    state = {
+      picked: null,
+      browser: null,
+      own: null,
+      unknown: [],
+      reports: [],
+      reads: 0,
+    };
     zoneStates.set(account, state);
   }
   return state;
 }
 
-/** Like the API (TimeZoneV2Service.read): `UTC` before the first report. */
+/**
+ * Like the API (TimeZoneV2Service.read): MANUAL the pick; AUTO the browser's
+ * last report, else the user's own zone, else `UTC`.
+ */
 function zoneAnswerOf(state: ZoneState) {
   return state.picked
     ? { timeZone: state.picked, timeZoneMode: "MANUAL" }
-    : { timeZone: state.browser ?? "UTC", timeZoneMode: "AUTO" };
+    : { timeZone: state.browser ?? state.own ?? "UTC", timeZoneMode: "AUTO" };
 }
 
+/**
+ * A zone the API knows. The JVM's ids are case-exact ("europe/oslo" is not
+ * one, though `Intl` takes it): every part of an IANA id starts with a
+ * capital ("UTC", "America/Argentina/Buenos_Aires", "Etc/GMT+1").
+ */
 function isKnownZone(state: ZoneState, value: unknown): value is string {
   if (typeof value !== "string" || state.unknown.includes(value)) return false;
   if (!/^[A-Za-z][A-Za-z0-9/_+-]{0,49}$/.test(value)) return false;
+  if (value.split("/").some((part) => !/^[A-Z]/.test(part))) return false;
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });
     return true;
@@ -680,6 +701,8 @@ async function answerTimeZone(
     const state = zoneOf(account);
     if (body.picked === null || typeof body.picked === "string") {
       state.picked = body.picked;
+      // A pick is the user's own zone too (`time_zone`), kept after AUTO.
+      if (body.picked !== null) state.own = body.picked;
     }
     if (body.browser === null || typeof body.browser === "string") {
       state.browser = body.browser;
@@ -734,8 +757,10 @@ async function answerTimeZone(
   ) {
     return (fail(response, 400, "VALIDATION_FAILED"), true);
   }
-  if (mode === "MANUAL") state.picked = values.timeZone;
-  else {
+  if (mode === "MANUAL") {
+    state.picked = values.timeZone;
+    state.own = values.timeZone;
+  } else {
     state.picked = null;
     state.browser = values.timeZone;
   }
