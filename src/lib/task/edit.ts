@@ -128,8 +128,10 @@ export const taskChangesSchema = z
     description: z.null().optional(),
   })
   .refine(
-    // The API takes `description: null` only beside a new text.
-    (changes) => changes.description === undefined || "content" in changes,
+    // The API takes `description: null` only beside a new text: a key that
+    // holds undefined is dropped from the patch, so the value counts.
+    (changes) =>
+      changes.description === undefined || changes.content !== undefined,
   );
 
 /**

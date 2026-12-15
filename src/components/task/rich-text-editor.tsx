@@ -46,10 +46,10 @@ import { TextLoading } from "./text-loading";
 
 export type TextState = { html: string; content: string | null };
 
-const stateOf = (editor: Editor): TextState => ({
-  html: editor.getHTML(),
-  content: contentOf(editor.getHTML(), editor.getText()),
-});
+const stateOf = (editor: Editor): TextState => {
+  const html = editor.getHTML();
+  return { html, content: contentOf(html, editor.getText()) };
+};
 
 const buttonClass =
   "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none aria-pressed:bg-selected aria-pressed:text-foreground data-[state=open]:bg-hover max-md:size-10";
@@ -248,7 +248,8 @@ function TextToolbar({
     selector: ({ editor }) => ({
       bold: editor.isActive("bold"),
       italic: editor.isActive("italic"),
-      heading: editor.isActive("heading", { level: 2 }),
+      // Any level: old texts have h1 and h3 too.
+      heading: editor.isActive("heading"),
       bulletList: editor.isActive("bulletList"),
       orderedList: editor.isActive("orderedList"),
     }),
@@ -274,9 +275,15 @@ function TextToolbar({
       aria-orientation="horizontal"
       onKeyDown={moveAlong}
       onFocus={(event) => {
-        // The button last in focus is the one Tab comes back to.
-        for (const button of buttonsOf(event.currentTarget)) {
-          button.tabIndex = button === (event.target as Element) ? 0 : -1;
+        // The button last in focus is the one Tab comes back to. React's
+        // focus events bubble through portals: focus in the link popover
+        // (its address, its buttons) reaches here too, and is no button of
+        // the toolbar's.
+        const target = event.target as Element;
+        const buttons = buttonsOf(event.currentTarget);
+        if (!buttons.some((button) => button === target)) return;
+        for (const button of buttons) {
+          button.tabIndex = button === target ? 0 : -1;
         }
       }}
       className="flex flex-wrap items-center gap-0.5 rounded-t-lg border border-b-0 border-input bg-surface px-1 py-1"
@@ -299,7 +306,12 @@ function TextToolbar({
         icon={Heading}
         label={t("heading")}
         pressed={marks.heading}
-        onPress={() => chain().toggleHeading({ level: 2 }).run()}
+        // A heading of any level becomes a paragraph; a paragraph, an h2.
+        onPress={() =>
+          marks.heading
+            ? chain().setParagraph().run()
+            : chain().setHeading({ level: 2 }).run()
+        }
       />
       <Separator />
       <Mark

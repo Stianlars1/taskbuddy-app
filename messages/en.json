@@ -175,7 +175,8 @@
       "linkApply": "Apply",
       "linkRemove": "Remove link",
       "imagesDropped": "{count, plural, one {# image} other {# images}} in the text {count, plural, one {is} other {are}} removed when you save it.",
-      "folded": "The old plain description is joined to the text when you save it."
+      "folded": "The old plain description is joined to the text when you save it.",
+      "tooLongToEdit": "The text is too long to edit here."
     },
     "description": {
       "heading": "Description",
@@ -264,7 +265,7 @@
         "statusOnlyChanged": "The status is not saved: the board was changed somewhere else. Try again.",
         "deleteChanged": "The board was changed somewhere else. Nothing was deleted; try again.",
         "deleteFailed": "The task could not be deleted. Try again.",
-        "textTooLong": "The description is too long to save: at most 100,000 characters. Your text is still here.",
+        "textTooLong": "The description is too long to save, counting its formatting: at most 100,000 characters. Your text is still here.",
         "textInvalid": "The description holds something that cannot be saved. Your text is still here."
       },
       "discard": {

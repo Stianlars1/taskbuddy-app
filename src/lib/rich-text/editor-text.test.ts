@@ -1,5 +1,5 @@
 import { Editor, type JSONContent } from "@tiptap/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { textForDisplay } from "./display";
 import { textExtensions } from "./editor-schema";
@@ -7,6 +7,7 @@ import {
   contentOf,
   editorStartOf,
   hasImageTag,
+  isLongerThanText,
   maxTextLength,
   textProblem,
 } from "./editor-text";
@@ -18,7 +19,10 @@ import {
 
 const ui = '<span class="ql-ui" contenteditable="false"></span>';
 const editors: Editor[] = [];
-afterEach(() => editors.splice(0).forEach((editor) => editor.destroy()));
+afterEach(() => {
+  editors.splice(0).forEach((editor) => editor.destroy());
+  vi.unstubAllGlobals();
+});
 
 function editorOf(start: string): Editor {
   const editor = new Editor({ extensions: textExtensions(), content: start });
@@ -176,6 +180,29 @@ describe("editorStartOf", () => {
     ]);
   });
 
+  it("keeps the plain description's indents, tabs and runs of spaces", () => {
+    const editor = quillToTiptap(
+      "",
+      "Steps:\n    1. indent\tTab\na   b\none two",
+    );
+    const nbsp = "\u00a0";
+    expect(editor.getJSON().content).toEqual([
+      p(text("Steps:")),
+      p(text(`${nbsp.repeat(4)}1. indent${nbsp.repeat(4)}Tab`)),
+      p(text(`a${nbsp.repeat(3)}b`)),
+      // One space between words stays a space, so the line can wrap there.
+      p(text("one two")),
+    ]);
+  });
+
+  it("gives no start for a plain description longer than the API takes", () => {
+    const fits = "😀".repeat(maxTextLength);
+    expect(isLongerThanText(fits)).toBe(false);
+    expect(isLongerThanText(`${fits}x`)).toBe(true);
+    expect(editorStartOf({ description: fits, text: null })).not.toBeNull();
+    expect(editorStartOf({ description: `${fits}x`, text: null })).toBeNull();
+  });
+
   it("starts empty when there is no text", () => {
     expect(editorStartOf({ description: null, text: null })).toBe("");
   });
@@ -193,6 +220,65 @@ describe("editorStartOf", () => {
         text: { kind: "tooDeep", removedImages: 0 },
       }),
     ).toBeNull();
+  });
+});
+
+describe("the editor's own link guard", () => {
+  // Not through the sanitiser: what a paste or the link popover gives the
+  // editor straight.
+  it("refuses an address that is not web or mail when a link is set", () => {
+    const editor = editorOf("<p>Docs</p>");
+    editor.commands.selectAll();
+    expect(editor.commands.setLink({ href: "javascript:alert(1)" })).toBe(
+      false,
+    );
+    expect(editor.commands.setLink({ href: " javascript:x" })).toBe(false);
+    expect(editor.getHTML()).toBe("<p>Docs</p>");
+  });
+
+  it("reads no link from HTML with an address it refuses", () => {
+    const editor = editorOf(
+      '<p><a href=" javascript:x">a</a> <a href="data:text/html,x">b</a> <a href="/api/x">c</a></p>',
+    );
+    expect(editor.getHTML()).toBe("<p>a b c</p>");
+  });
+
+  it("keeps a pasted link's address, and none of its other attributes", () => {
+    // jsdom has no ClipboardEvent; ProseMirror's paste only names it.
+    vi.stubGlobal(
+      "ClipboardEvent",
+      class extends Event {
+        clipboardData = null;
+      },
+    );
+    const editor = editorOf("<p></p>");
+    editor.view.pasteHTML(
+      '<a href="https://x.com/" title="Hi" class="fixed inset-0" rel="opener" target="_self" style="color:red">x</a>',
+    );
+    const link = new DOMParser()
+      .parseFromString(editor.getHTML(), "text/html")
+      .querySelector("a")!;
+    expect(
+      Object.fromEntries(
+        [...link.attributes].map(({ name, value }) => [name, value]),
+      ),
+    ).toEqual({
+      href: "https://x.com/",
+      rel: "noopener noreferrer nofollow",
+      target: "_blank",
+    });
+    expect(editor.getJSON().content![0].content![0].marks).toEqual([
+      {
+        type: "link",
+        attrs: {
+          href: "https://x.com/",
+          rel: "noopener noreferrer nofollow",
+          target: "_blank",
+          class: null,
+          title: null,
+        },
+      },
+    ]);
   });
 });
 

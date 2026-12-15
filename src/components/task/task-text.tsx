@@ -1,9 +1,9 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { FileWarning, Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import { editorStartOf } from "@/lib/rich-text/editor-text";
@@ -62,8 +62,16 @@ export function TaskText({
   const t = useTranslations("TaskPanel.text");
   const headingId = useId();
   const foldedId = useId();
-  // A text the read view does not show cannot be edited either.
-  const source = editorStartOf(task);
+  // A text the read view does not show cannot be edited either. Worked out
+  // once for the task, not on each key the editor sends up.
+  const { description, text } = task;
+  const source = useMemo(
+    () => editorStartOf({ description, text }),
+    [description, text],
+  );
+  // Shown, but too long to edit: the read view says nothing of it.
+  const tooLongToEdit =
+    source === null && (text === null || text.kind === "html");
   const open = () => {
     if (source !== null) onEdit(source);
   };
@@ -128,6 +136,15 @@ export function TaskText({
           )
         }
       />
+      {tooLongToEdit && (
+        <p
+          data-task-text-too-long=""
+          className="mt-1.5 flex items-start gap-2 text-sm text-muted-foreground"
+        >
+          <FileWarning aria-hidden="true" className="mt-0.5 size-4 flex-none" />
+          {t("tooLongToEdit")}
+        </p>
+      )}
     </div>
   );
 }

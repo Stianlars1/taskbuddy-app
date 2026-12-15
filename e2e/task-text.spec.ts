@@ -199,6 +199,61 @@ test.describe("the task's text", () => {
     ).toHaveAttribute("href", "https://example.com/docs");
   });
 
+  test("keeps the toolbar one Tab stop after the link popover", async ({
+    page,
+    request,
+  }) => {
+    await openTask(page, request, { content: "<p>Docs</p>" });
+    await edit(page);
+    const link = toolbar(page).getByRole("button", { name: "Link" });
+    const address = page.getByRole("textbox", { name: "Link address" });
+    // Exactly one button is in the Tab order, and Shift+Tab from the text
+    // reaches it.
+    const tabStopIsLink = async () => {
+      await expect(
+        toolbar(page).locator('button[tabindex="0"]'),
+      ).toHaveAccessibleName("Link");
+      await page.keyboard.press("Shift+Tab");
+      await expect(link).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(editor(page)).toBeFocused();
+    };
+
+    // Select the word, go to Link along the toolbar, and apply an address.
+    await page.keyboard.press("Shift+Home");
+    await page.keyboard.press("Alt+F10");
+    await page.keyboard.press("End");
+    await expect(link).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(address).toBeFocused();
+    await address.fill("https://example.com/docs");
+    await address.press("Enter");
+    await expect(editor(page)).toBeFocused();
+    await tabStopIsLink();
+
+    // Opened again and closed with Escape: the panel stays, nothing changes.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect(address).toHaveValue("https://example.com/docs");
+    await page.keyboard.press("Escape");
+    await expect(editor(page)).toBeFocused();
+    await expect(prompt(page)).toBeHidden();
+    await tabStopIsLink();
+
+    // Opened again, and the link removed from the popover's own button.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect(address).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Remove link" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page).getByRole("link")).toHaveCount(0);
+    await tabStopIsLink();
+  });
+
   test("keeps the text when the API refuses its size or the task is busy", async ({
     page,
     request,
@@ -244,7 +299,7 @@ test.describe("the task's text", () => {
     await page.keyboard.type("more");
     await save(page).click();
     await expect(form(page).getByRole("alert")).toHaveText(
-      "The description is too long to save: at most 100,000 characters. Your text is still here.",
+      "The description is too long to save, counting its formatting: at most 100,000 characters. Your text is still here.",
     );
     expect(await patchesInStub(request, account)).toEqual([]);
   });
@@ -276,6 +331,39 @@ test.describe("the task's text", () => {
     await save(page).click();
     await expect(form(page).getByText("Saved.")).toBeVisible();
     expect(await lastPatch(request, account)).toEqual({ title: "Renamed" });
+  });
+
+  test("turns a heading of any level back into a paragraph", async ({
+    page,
+    request,
+  }) => {
+    // The old app wrote h1 and h3 too; the button writes h2.
+    const account = await openTask(page, request, { content: "<h1>Big</h1>" });
+    await edit(page);
+    const heading = toolbar(page).getByRole("button", { name: "Heading" });
+    await expect(heading).toHaveAttribute("aria-pressed", "true");
+    await heading.click();
+    await expect(heading).toHaveAttribute("aria-pressed", "false");
+    await expect(editor(page).locator("p")).toHaveText("Big");
+    await heading.click();
+    await expect(editor(page).locator("h2")).toHaveText("Big");
+    await heading.click();
+    await save(page).click();
+    await expect(form(page).getByText("Saved.")).toBeVisible();
+    expect(await lastPatch(request, account)).toEqual({
+      content: "<p>Big</p>",
+    });
+  });
+
+  test("cannot edit a plain description longer than the API takes", async ({
+    page,
+    request,
+  }) => {
+    await openTask(page, request, { description: "x".repeat(100_001) });
+    await expect(
+      form(page).getByText("The text is too long to edit here."),
+    ).toBeVisible();
+    await expect(editButton(page)).toHaveCount(0);
   });
 
   test("cannot edit a text the panel does not show", async ({

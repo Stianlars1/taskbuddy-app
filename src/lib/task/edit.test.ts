@@ -95,6 +95,12 @@ describe("taskChangesSchema", () => {
     ["a title over 255 characters", { title: "x".repeat(256) }],
     ["a priority the API does not know", { priority: "URGENT" }],
     ["an assignee that is not an id", { assigneeId: 0 }],
+    ["the old description removed without a text", { description: null }],
+    // The key is there, its value is not: the patch would drop it.
+    [
+      "the old description removed beside an undefined text",
+      { description: null, content: undefined },
+    ],
   ])("refuses %s", (_name, changes) => {
     expect(taskChangesSchema.safeParse(changes).success).toBe(false);
   });

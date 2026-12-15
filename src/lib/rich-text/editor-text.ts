@@ -19,8 +19,23 @@ const escapes: Record<string, string> = {
 const escapeText = (text: string) => text.replace(/[&<>"]/g, (c) => escapes[c]);
 
 /**
+ * A line of the plain description, as HTML that keeps its spacing. The read
+ * view shows it as written (white-space: pre-wrap), while the editor's parser
+ * joins white space into one space: so a run of spaces, a space at the start
+ * of the line and a tab (four spaces) are made no-break spaces, which it
+ * keeps. A single space between words stays a space, for line breaks.
+ */
+const plainLine = (line: string) =>
+  escapeText(line).replace(/[ \t]+/g, (run, at: number) =>
+    run === " " && at > 0
+      ? run
+      : run.replaceAll("\t", "    ").replaceAll(" ", "\u00a0"),
+  );
+
+/**
  * The HTML the editor starts with, or null when the text cannot be edited:
- * one the read view does not show (too long, or too deep). The plain
+ * one the read view does not show (too long, or too deep), or a plain
+ * description longer than the API takes. The plain
  * description comes first, a paragraph for each of its lines. The read view's
  * headings are a level below the panel's own (h4 to h6): the editor's are h1
  * to h3, as the old app wrote them.
@@ -33,12 +48,15 @@ export function editorStartOf({
   text: DisplayText | null;
 }): string | null {
   if (text !== null && text.kind !== "html") return null;
+  // A plain description the API would refuse on its own: no edit could be
+  // saved, and the editor would parse it all on every open.
+  if (description !== null && isLongerThanText(description)) return null;
   const plain =
     description === null
       ? ""
       : description
           .split(/\r\n|\r|\n/)
-          .map((line) => `<p>${escapeText(line)}</p>`)
+          .map((line) => `<p>${plainLine(line)}</p>`)
           .join("");
   // Sanitised HTML: a heading has no attributes, and a "<" in a text or an
   // address is written as an entity, so only real tags match.
@@ -59,6 +77,24 @@ export function editorStartOf({
  */
 export function hasImageTag(html: string): boolean {
   return /<(?:img|image)(?:[\t\n\f\r />]|$)/i.test(html);
+}
+
+/** True when `text` has more code points than the API takes. */
+export function isLongerThanText(text: string): boolean {
+  // Each code point is one or two UTF-16 units: most texts are settled
+  // without counting.
+  if (text.length <= maxTextLength) return false;
+  if (text.length > 2 * maxTextLength) return true;
+  let length = 0;
+  for (
+    let at = 0;
+    at < text.length;
+    at += text.codePointAt(at)! > 0xffff ? 2 : 1
+  ) {
+    length += 1;
+    if (length > maxTextLength) return true;
+  }
+  return false;
 }
 
 /** Why the API would refuse this `content`, or null when it would take it. */

@@ -175,7 +175,8 @@
       "linkApply": "Bruk",
       "linkRemove": "Fjern lenke",
       "imagesDropped": "{count, plural, one {# bilde} other {# bilder}} i teksten fjernes når du lagrer den.",
-      "folded": "Den gamle beskrivelsen i ren tekst slås sammen med teksten når du lagrer."
+      "folded": "Den gamle beskrivelsen i ren tekst slås sammen med teksten når du lagrer.",
+      "tooLongToEdit": "Teksten er for lang til å redigeres her."
     },
     "description": {
       "heading": "Beskrivelse",
@@ -264,7 +265,7 @@
         "statusOnlyChanged": "Statusen ble ikke lagret: tavla ble endret et annet sted. Prøv igjen.",
         "deleteChanged": "Tavla ble endret et annet sted. Ingenting ble slettet; prøv igjen.",
         "deleteFailed": "Oppgaven kunne ikke slettes. Prøv igjen.",
-        "textTooLong": "Beskrivelsen er for lang til å lagres: høyst 100 000 tegn. Teksten din er der fortsatt.",
+        "textTooLong": "Beskrivelsen er for lang til å lagres, med formateringen medregnet: høyst 100 000 tegn. Teksten din er der fortsatt.",
         "textInvalid": "Beskrivelsen inneholder noe som ikke kan lagres. Teksten din er der fortsatt."
       },
       "discard": {
