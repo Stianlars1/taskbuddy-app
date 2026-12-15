@@ -251,6 +251,60 @@ test.describe("The checklist in the task panel", () => {
     await expect(items(page)).toHaveCount(1);
   });
 
+  test("keeps the focus in the field when the item added fills the checklist", async ({
+    page,
+    request,
+  }) => {
+    await openTask(
+      page,
+      request,
+      Array.from({ length: 99 }, (_, at) => ({
+        text: `Item ${at + 1}`,
+        done: false,
+      })),
+    );
+    await addField(page).fill("Item 100");
+    await page.keyboard.press("Enter");
+    await expect(items(page)).toHaveCount(100);
+    await expect(
+      checklist(page).getByText("The checklist is full: 100 items."),
+    ).toBeVisible();
+    await expect(addField(page)).toBeFocused();
+    // Enter in the full list adds nothing, and says why.
+    await addField(page).pressSequentially("One too many");
+    await page.keyboard.press("Enter");
+    await expect(
+      checklist(page).locator('[data-checklist-error="full"]'),
+    ).toBeVisible();
+    await expect(items(page)).toHaveCount(100);
+  });
+
+  test("a rename the API would not take keeps the field and what was typed", async ({
+    page,
+    request,
+  }) => {
+    await openTask(page, request, [{ text: "Book the room", done: false }]);
+    await panel(page)
+      .getByRole("button", { name: "Rename Book the room" })
+      .click();
+    const rename = panel(page).getByRole("textbox", {
+      name: "New text for Book the room",
+    });
+    await rename.fill("   ");
+    await page.keyboard.press("Enter");
+    await expect(
+      checklist(page).locator('[data-checklist-error="invalid"]'),
+    ).toBeVisible();
+    await expect(rename).toBeFocused();
+    await expect(rename).toHaveValue("   ");
+    await rename.fill("Book the big room");
+    await page.keyboard.press("Enter");
+    await expect(item(page, "Book the big room")).toBeVisible();
+    await expect(
+      checklist(page).locator("[data-checklist-error]"),
+    ).toBeHidden();
+  });
+
   test("says when a write fails, and shows what is saved", async ({
     page,
     request,

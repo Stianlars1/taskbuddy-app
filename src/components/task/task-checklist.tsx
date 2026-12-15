@@ -80,7 +80,8 @@ function RenameField({
   onStop,
 }: {
   item: ShownItem;
-  onRename: (text: string) => void;
+  /** False when the text cannot be saved: Enter then keeps the field. */
+  onRename: (text: string) => boolean;
   /** `refocus`: from the keyboard, so the focus goes back to the item. */
   onStop: (refocus: boolean) => void;
 }) {
@@ -94,8 +95,11 @@ function RenameField({
 
   function finish(save: boolean, refocus: boolean) {
     if (finished.current) return;
+    if (save && draft.trim() !== item.text && !onRename(draft) && refocus) {
+      // Enter on a text that cannot be saved: what was typed stays, to fix.
+      return;
+    }
     finished.current = true;
-    if (save && draft.trim() !== item.text) onRename(draft);
     onStop(refocus);
   }
 
@@ -135,7 +139,7 @@ function Row({
   editing: boolean;
   onTick: (done: boolean) => void;
   onEdit: () => void;
-  onRename: (text: string) => void;
+  onRename: (text: string) => boolean;
   onStopEditing: (refocus: boolean) => void;
   onRemove: () => void;
 }) {
@@ -277,6 +281,7 @@ export function TaskChecklist({
   const addField = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const hintId = useId();
+  const fullId = useId();
   // The drag's spoken texts go in here, inside the panel: the panel hides the
   // rest of the page from screen readers while it is open.
   const [spokenIn, setSpokenIn] = useState<HTMLElement | null>(null);
@@ -301,21 +306,28 @@ export function TaskChecklist({
     const entry: Write = { change, newId: lastNewId.current };
     setWrites((current) => [...current, entry]);
     setProblem(null);
-    queue.current = queue.current.then(async () => {
-      let result: ChecklistResult;
+    const next = queue.current.then(async () => {
       try {
-        result = await changeChecklistAction({ taskId, change }, locale);
-      } catch (error) {
-        // A redirect (to sign-in) goes on. Anything else, such as no network
-        // or a server that no longer knows the action: not written, as far
-        // as the list knows.
-        unstable_rethrow(error);
-        console.error("Changing a checklist failed.", error);
-        result = { status: "failed" };
+        let result: ChecklistResult;
+        try {
+          result = await changeChecklistAction({ taskId, change }, locale);
+        } catch (error) {
+          // A redirect (to sign-in) goes on. Anything else, such as no
+          // network or a server that no longer knows the action: not
+          // written, as far as the list knows.
+          unstable_rethrow(error);
+          console.error("Changing a checklist failed.", error);
+          result = { status: "failed" };
+        }
+        if (result.status === "saved") setSaved(result.items);
+        else setProblem(result.status);
+      } finally {
+        setWrites((current) => current.filter((one) => one !== entry));
       }
-      if (result.status === "saved") setSaved(result.items);
-      else setProblem(result.status);
-      setWrites((current) => current.filter((one) => one !== entry));
+    });
+    // Whatever this write threw, the ones after it still go.
+    queue.current = next.catch((error: unknown) => {
+      console.error("A checklist write stopped.", error);
     });
   }
 
@@ -329,10 +341,14 @@ export function TaskChecklist({
     setDraft("");
   }
 
-  function rename(item: ShownItem, text: string) {
+  function rename(item: ShownItem, text: string): boolean {
     const parsed = itemTextSchema.safeParse(text);
-    if (!parsed.success) return setProblem("invalid");
+    if (!parsed.success) {
+      setProblem("invalid");
+      return false;
+    }
     write({ kind: "rename", itemId: item.id, text: parsed.data });
+    return true;
   }
 
   function remove(item: ShownItem, at: number) {
@@ -470,24 +486,25 @@ export function TaskChecklist({
             ref={addField}
             data-add-item=""
             aria-label={t("addLabel")}
-            aria-describedby={hintId}
+            // Full, it stays as it is, with the focus: Enter says why nothing
+            // is added.
+            aria-describedby={full ? `${hintId} ${fullId}` : hintId}
             placeholder={t("add")}
             value={draft}
-            disabled={full}
             maxLength={maxItemLength * 2}
             enterKeyHint="enter"
             onChange={(event) =>
               setDraft(event.target.value.replace(/[\r\n]+/g, " "))
             }
             onKeyDown={(event) => enterOnly(event, add)}
-            className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground hover:border-border-strong focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60 max-md:h-11"
+            className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground hover:border-border-strong focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 max-md:h-11"
           />
         </div>
         <p id={hintId} className="sr-only">
           {t("addHint")}
         </p>
         {full && (
-          <p className="text-xs text-muted-foreground">
+          <p id={fullId} className="text-xs text-muted-foreground">
             {t("full", { max: maxItems })}
           </p>
         )}

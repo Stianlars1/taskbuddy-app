@@ -99,6 +99,7 @@ async function moveOnBoard<T>(
       });
       return step.then;
     } catch (error) {
+      // The move's only 409 is BOARD_CHANGED (a lock not granted included).
       if (!isApiError(error) || error.kind !== "conflict") throw error;
     }
   }

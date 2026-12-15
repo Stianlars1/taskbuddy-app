@@ -1,4 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
+import {
+  type APIRequestContext,
+  expect,
+  type Page,
+  test,
+} from "@playwright/test";
 
 import {
   addBoard,
@@ -8,6 +13,7 @@ import {
   type StubBoardAnswer,
   type TestAccount,
 } from "./support/account";
+import { stubURL } from "./support/addresses";
 
 // Delete in the task panel (APP-3), against the stub API: the task goes to the
 // bin (DELETED) with the board's move, and Undo moves it back to its place.
@@ -42,6 +48,47 @@ async function openTask(
   return { account, board };
 }
 
+/**
+ * Moves the task to the top of another column through the stub's API, as a
+ * second tab would: the page does not know of it.
+ */
+async function moveElsewhere(
+  request: APIRequestContext,
+  account: TestAccount,
+  boardId: number,
+  title: string,
+  code: string,
+) {
+  const session = await request.post(`${stubURL}/api/auth/sign-in`, {
+    data: { email: account.email, password: account.password },
+  });
+  expect(session.status()).toBe(200);
+  const { accessToken } = (await session.json()) as { accessToken: string };
+  const headers = { authorization: `Bearer ${accessToken}` };
+  const board = (await (
+    await request.get(`${stubURL}/api/v2/boards/${boardId}`, { headers })
+  ).json()) as {
+    version: number;
+    columns: {
+      statusId: number;
+      code: string;
+      cards: { id: number; title: string }[];
+    }[];
+  };
+  const moved = board.columns
+    .flatMap(({ cards }) => cards)
+    .find((one) => one.title === title);
+  const to = board.columns.find((column) => column.code === code);
+  const response = await request.put(
+    `${stubURL}/api/v2/boards/${boardId}/cards/${moved?.id}/position`,
+    {
+      headers,
+      data: { statusId: to?.statusId, index: 0, version: board.version },
+    },
+  );
+  expect(response.status()).toBe(200);
+}
+
 async function deleteOpenTask(page: Page) {
   await panel(page).getByRole("button", { name: "Delete task" }).click();
 }
@@ -72,6 +119,8 @@ test.describe("Deleting a task from the panel", () => {
       "Charlie",
     ]);
     await expect(card(page, "Bravo")).toBeFocused();
+    // The focus left the message with the card: it goes after a while.
+    await expect(toast(page)).toBeHidden({ timeout: 8_000 });
 
     // As the API has it.
     await page.reload();
@@ -95,6 +144,8 @@ test.describe("Deleting a task from the panel", () => {
     await expect(toast(page)).toContainText(
       "The board was changed somewhere else, so the task was not moved back.",
     );
+    // The focus is on Undo again, to try once more.
+    await expect(undo(page)).toBeFocused();
     await expect(titles(page, "In progress")).toHaveText(["Bravo", "Charlie"]);
 
     // Changed once: read again, and moved back.
@@ -106,6 +157,35 @@ test.describe("Deleting a task from the panel", () => {
       "Bravo",
       "Charlie",
     ]);
+  });
+
+  test("a delete goes through a board changed once meanwhile", async ({
+    page,
+  }) => {
+    const { account } = await openTask(page, "Charlie");
+    await inStub(page.request, account, { heldMoves: 1 });
+    await deleteOpenTask(page);
+    await expect(toast(page)).toHaveText(/“Charlie” was moved to Deleted\./);
+    await expect(titles(page, "In progress")).toHaveText(["Alpha", "Bravo"]);
+  });
+
+  test("Undo of a task taken out of Deleted elsewhere says so, and keeps the focus in the message", async ({
+    page,
+  }) => {
+    const { account, board } = await openTask(page, "Alpha");
+    await deleteOpenTask(page);
+    await expect(undo(page)).toBeFocused();
+    await moveElsewhere(page.request, account, board.id, "Alpha", "CREATED");
+
+    await page.keyboard.press("Enter");
+    await expect(toast(page)).toHaveText(
+      /moved out of Deleted somewhere else, and stays where it is\./,
+    );
+    await expect(
+      toast(page).getByRole("button", { name: "Close the message" }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(toast(page)).toBeHidden();
   });
 
   test("the message stays while it has the focus, and Escape gives the focus to the board", async ({

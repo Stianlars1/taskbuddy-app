@@ -307,7 +307,9 @@ export function TaskPanel({
   const discardRef = useRef(discard);
   const closeRef = useRef(close);
   const requestOpenRef = useRef(requestOpen);
+  const openRef = useRef(open);
   useEffect(() => {
+    openRef.current = open;
     discardRef.current = discard;
     closeRef.current = close;
     requestOpenRef.current = requestOpen;
@@ -324,6 +326,9 @@ export function TaskPanel({
       setDirty,
       discardAndClose: () => discardRef.current(),
       closeThen: (then: () => void) => {
+        // Closed already (Escape while a delete was on its way): now, and
+        // nothing is kept for the next time the panel closes.
+        if (!openRef.current) return then();
         afterClose.current = then;
         discardRef.current();
       },

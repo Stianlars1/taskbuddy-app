@@ -92,8 +92,12 @@ export function TaskTrash({
   const [held, setHeld] = useState({ pointer: false, focus: false });
   const box = useRef<HTMLDivElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
+  const dismissButton = useRef<HTMLButtonElement>(null);
   // Set when the message is shown: the Undo button takes the focus.
   const focusUndo = useRef(false);
+  // Set when Undo answers without a way to try again: the Undo button it had
+  // the focus on is gone, so the focus stays in the message on its close.
+  const focusDismiss = useRef(false);
   // Set after Undo: the card takes the focus once the board shows it.
   const focusCard = useRef<number | null>(null);
 
@@ -107,6 +111,10 @@ export function TaskTrash({
     if (focusUndo.current && toast?.state === "deleted") {
       focusUndo.current = false;
       undoButton.current?.focus();
+    }
+    if (focusDismiss.current && toast?.state !== "undoing") {
+      focusDismiss.current = false;
+      dismissButton.current?.focus();
     }
   }, [toast]);
 
@@ -158,8 +166,14 @@ export function TaskTrash({
   function undo() {
     if (!toast || undoing) return;
     const { taskId, boardId, from } = toast;
+    // Only the message of this task takes the answer: a delete meanwhile has
+    // put another one in its place.
+    const settle = (state: Toast["state"]) =>
+      setToast((current) =>
+        current?.taskId === taskId ? { ...current, state } : current,
+      );
     startUndo(async () => {
-      setToast((current) => current && { ...current, state: "undoing" });
+      settle("undoing");
       let status: RestoreTaskResult["status"];
       try {
         ({ status } = await restoreTaskAction(
@@ -173,8 +187,16 @@ export function TaskTrash({
         console.error("Moving a task out of the bin failed.", error);
         status = "failed";
       }
-      if (status === "restored") focusCard.current = taskId;
-      setToast((current) => current && { ...current, state: status });
+      if (status === "restored") {
+        focusCard.current = taskId;
+        // The focus goes to the card, out of the message, which then goes
+        // after a while; not every browser says that the Undo button lost it.
+        setHeld((h) => ({ ...h, focus: false }));
+      }
+      if (status === "moved" || status === "notFound") {
+        focusDismiss.current = true;
+      }
+      settle(status);
     });
   }
 
@@ -250,15 +272,18 @@ export function TaskTrash({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={undoing}
+                // Not disabled while it works: the focus stays on it, for a
+                // second try when the first one does not go through.
+                aria-disabled={undoing || undefined}
                 onClick={undo}
-                className="flex-none max-md:h-11"
+                className="flex-none aria-disabled:pointer-events-none aria-disabled:opacity-50 max-md:h-11"
               >
                 {undoing && <Spinner aria-hidden="true" />}
                 {undoing ? t("undoing") : t("undo")}
               </Button>
             )}
             <Button
+              ref={dismissButton}
               type="button"
               variant="ghost"
               size="icon"
