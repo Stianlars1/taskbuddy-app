@@ -238,6 +238,36 @@ test.describe("The browser's report", () => {
   });
 });
 
+test.describe("A browser without session storage", () => {
+  test.use({ timezoneId: kiritimati });
+
+  test("is not loaded again, and the report renders the right day", async ({
+    page,
+    context,
+  }) => {
+    const { account, board } = await openBoard(page, kiritimati);
+    await expectDayOf(page, kiritimati);
+    await context.clearCookies({ name: /^(__Host-)?tb_zone(_browser)?$/ });
+    await zoneInStub(page.request, account, { browser: pagoPago });
+    // Storage blocked: the script before paint cannot guard a second load.
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "sessionStorage", {
+        get() {
+          throw new DOMException("blocked", "SecurityError");
+        },
+      });
+    });
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() === "document") documents.push(request.url());
+    });
+    await page.goto(`/en/boards/${board.id}`);
+    // Rendered for Pago Pago's day; the report's refresh brings Kiritimati's.
+    await expectDayOf(page, kiritimati);
+    expect(documents).toHaveLength(1);
+  });
+});
+
 test.describe("A computer that moves", () => {
   test.use({ timezoneId: kiritimati });
 
