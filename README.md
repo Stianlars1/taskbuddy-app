@@ -237,12 +237,15 @@ follows the browser's zone, MANUAL is a zone the user picked (in the old app's s
   `PUT /api/v2/time-zone/browser`; an id the API does not know (400) falls back to `GET /api/v2/time-zone`. A move
   inside the app does not report. A route and not a server action: an action that sets a cookie makes Next render the
   page again each time; the route answers whether the page's day may be wrong, and only then the browser refreshes.
-- Two cookies bring the zone to the server's render. `tb_zone_browser` is the browser's zone, written by a script before anything is painted, on the auth pages and the signed-in ones. `tb_zone`
+- Two cookies bring the zone to the server's render. `tb_zone_browser` (`__Host-tb_zone_browser` on https, which
+  another host of the domain cannot set; the server prefers it) is the browser's zone, written by a script before
+  anything is painted, on the auth pages and the signed-in ones. `tb_zone`
   (`__Host-tb_zone` in production, http-only, 30 days) is the API's last answer and the browser zone it answered;
   signing in, signing up and signing out delete it. Neither is part of the session.
 - A signed-in page whose request did not have the browser's zone (a session from before this, a cleared cookie, a new
   zone) is hidden and loaded once more by that script before it is painted, so it never shows another day. Only when
-  the cookie is kept, once per zone in a tab, and shown again after 4 seconds if the reload does not happen.
+  the cookie is kept, once per zone in a tab, and shown again after 4 seconds if the reload does not happen. Where it
+  cannot load the page again (no session storage), the browser's report renders it again.
 - With no zone saved, the render asks `GET /api/v2/time-zone`, so a picked zone is right on the first page too. When
   nothing is known (the API away, no cookies) the zone is Europe/Oslo.
 - The browser tests run with the browser in Europe/Oslo (`timezoneId` in the Playwright configs);

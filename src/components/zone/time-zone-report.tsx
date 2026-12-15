@@ -4,7 +4,12 @@ import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-import { browserZone, reloadKey, writeBrowserZone } from "./browser-zone";
+import {
+  browserZone,
+  reloadKey,
+  renderedWithoutZone,
+  writeBrowserZone,
+} from "./browser-zone";
 import { reportZone } from "./report";
 
 // Once per document: the zone last reported, and the browser zone the page
@@ -25,8 +30,9 @@ export function TimeZoneReport() {
 
   useEffect(() => {
     // The script before paint made the cookie this zone, or loaded the page
-    // again: the page was rendered for it.
-    renderedFor ??= browserZone();
+    // again: the page was rendered for it. When it could not load the page
+    // again, the page was rendered for none, and the first report renders it.
+    renderedFor ??= renderedWithoutZone() ? "" : browserZone();
 
     async function report() {
       const zone = browserZone();
@@ -49,6 +55,9 @@ export function TimeZoneReport() {
         }
       } finally {
         busy = false;
+        // The zone changed while this report was on its way: report the new
+        // one. (A failed report of the same zone waits for the next document.)
+        if (browserZone() !== zone) void report();
       }
     }
 

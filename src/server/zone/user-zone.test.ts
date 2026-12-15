@@ -26,6 +26,31 @@ const store = (cookies: Record<string, string>) => ({
 });
 
 describe("userTimeZone", () => {
+  it("takes the browser's __Host- cookie over a plain one", async () => {
+    // A plain one may come from another host of the domain (https only).
+    expect(
+      await userTimeZone(
+        store({
+          "__Host-tb_zone_browser": "Asia%2FTokyo",
+          tb_zone_browser: "America%2FNew_York",
+        }),
+        undefined,
+      ),
+    ).toBe("Asia/Tokyo");
+    expect(
+      await userTimeZone(
+        store({
+          "__Host-tb_zone_browser": "Nowhere%2FLand",
+          tb_zone_browser: "America%2FNew_York",
+        }),
+        undefined,
+      ),
+    ).toBe("Europe/Oslo");
+    expect(
+      await userTimeZone(store({ tb_zone_browser: "Asia%2FTokyo" }), undefined),
+    ).toBe("Asia/Tokyo");
+  });
+
   it("takes the saved zone without asking the API", async () => {
     expect(
       await userTimeZone(

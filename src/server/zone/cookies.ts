@@ -3,6 +3,7 @@ import "server-only";
 import {
   browserZoneCookie,
   readBrowserZone,
+  secureBrowserZoneCookie,
   readSavedZone,
   type SavedZone,
   savedZoneValue,
@@ -41,10 +42,17 @@ export type ZoneCookies = {
   browser: string | null;
 };
 
+/**
+ * The saved zone and the browser's. The browser's `__Host-` cookie (https)
+ * wins over a plain one, which another host of the domain could have set; the
+ * plain one is the browser's own on http.
+ */
 export function readZoneCookies(store: CookieReader): ZoneCookies {
+  const browser =
+    store.get(secureBrowserZoneCookie) ?? store.get(browserZoneCookie);
   return {
     saved: readSavedZone(store.get(savedZoneName())?.value),
-    browser: readBrowserZone(store.get(browserZoneCookie)?.value),
+    browser: readBrowserZone(browser?.value),
   };
 }
 

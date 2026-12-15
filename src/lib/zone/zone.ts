@@ -4,8 +4,8 @@
 // reports, and MANUAL is a zone the user picked. Two cookies bring it to the
 // server's render, so the server and the browser show the same day:
 //
-// - `tb_zone_browser`: the browser's zone, written by the browser itself before
-//   anything is painted (zone-script.tsx);
+// - `tb_zone_browser` (`__Host-tb_zone_browser` on https): the browser's zone,
+//   written by the browser itself before anything is painted (zone-script.tsx);
 // - the saved zone (`tb_zone`, http-only): the API's last answer and the
 //   browser zone it answered (src/server/zone).
 //
@@ -16,6 +16,13 @@ export const fallbackTimeZone = "Europe/Oslo";
 
 /** The browser's zone, `encodeURIComponent`-ed. Written by the browser. */
 export const browserZoneCookie = "tb_zone_browser";
+
+/**
+ * Its name on https: `__Host-`, so that no other host of the domain can set
+ * one (a sibling subdomain can set a plain `tb_zone_browser` for this host).
+ * The plain name stays for http (`next start` on localhost, the e2e tests).
+ */
+export const secureBrowserZoneCookie = `__Host-${browserZoneCookie}`;
 
 export type ZoneMode = "AUTO" | "MANUAL";
 

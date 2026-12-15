@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   browserZoneCookie,
+  secureBrowserZoneCookie,
   fallbackTimeZone,
   isTimeZone,
   readBrowserZone,
@@ -78,6 +79,7 @@ describe("the saved zone's cookie", () => {
 describe("the browser's zone cookie", () => {
   it("is the zone it holds, or nothing", () => {
     expect(browserZoneCookie).toBe("tb_zone_browser");
+    expect(secureBrowserZoneCookie).toBe("__Host-tb_zone_browser");
     expect(readBrowserZone("Europe%2FOslo")).toBe("Europe/Oslo");
     expect(readBrowserZone("Europe/Oslo")).toBe("Europe/Oslo");
     expect(readBrowserZone(undefined)).toBeNull();
