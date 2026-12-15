@@ -312,9 +312,10 @@ export function TaskChecklist({
         try {
           result = await changeChecklistAction({ taskId, change }, locale);
         } catch (error) {
-          // A redirect (to sign-in) goes on. Anything else, such as no
-          // network or a server that no longer knows the action: not
-          // written, as far as the list knows.
+          // A redirect (to sign-in) is no answer: it is thrown on, past the
+          // catch below, which only keeps the queue going. Anything else,
+          // such as no network or a server that no longer knows the action:
+          // not written, as far as the list knows.
           unstable_rethrow(error);
           console.error("Changing a checklist failed.", error);
           result = { status: "failed" };
@@ -325,7 +326,8 @@ export function TaskChecklist({
         setWrites((current) => current.filter((one) => one !== entry));
       }
     });
-    // Whatever this write threw, the ones after it still go.
+    // Whatever this write threw (a redirect included, which Next follows
+    // itself), the ones after it still go.
     queue.current = next.catch((error: unknown) => {
       console.error("A checklist write stopped.", error);
     });

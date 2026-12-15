@@ -222,6 +222,42 @@ test.describe("Deleting a task from the panel", () => {
     ]);
   });
 
+  test("a delete answered after its panel was closed leaves the panel of the task opened meanwhile open", async ({
+    page,
+  }) => {
+    await openTask(page, "Charlie");
+    // The delete is held on its way (a server action is a POST with this
+    // header).
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      (url) => url.pathname.startsWith("/en/boards/"),
+      async (route) => {
+        if (await route.request().headerValue("next-action")) await held;
+        await route.fallback();
+      },
+    );
+    await deleteOpenTask(page);
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+
+    // Opened while the delete is on its way: the panel waits for it.
+    await card(page, "Alpha").click();
+    await expect(panel(page)).toBeVisible();
+    release();
+
+    await expect(toast(page)).toHaveText(/“Charlie” was moved to Deleted\./);
+    const title = panel(page).getByRole("textbox", { name: "Title" });
+    await expect(title).toHaveValue("Alpha");
+    await expect(page).toHaveURL(/task=/);
+    // Still open once the board is read again after the delete.
+    await expect(page.locator('[data-lane="IN_PROGRESS"] h3')).toHaveText([
+      "Alpha",
+      "Bravo",
+    ]);
+    await expect(title).toHaveValue("Alpha");
+  });
+
   test("drops unsaved edits, and Undo brings the task back as it was saved", async ({
     page,
   }) => {

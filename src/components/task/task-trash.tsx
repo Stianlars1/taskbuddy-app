@@ -102,6 +102,9 @@ export function TaskTrash({
   const focusCard = useRef<number | null>(null);
 
   const deleted = useCallback((task: Deleted) => {
+    // Nothing of an earlier message's Undo is done to this one.
+    focusCard.current = null;
+    focusDismiss.current = false;
     focusUndo.current = true;
     setToast({ ...task, state: "deleted" });
   }, []);
@@ -187,6 +190,9 @@ export function TaskTrash({
         console.error("Moving a task out of the bin failed.", error);
         status = "failed";
       }
+      // A delete meanwhile has put another message in this one's place: the
+      // answer is not this message's, nor is the focus.
+      if (toastNow.current?.taskId !== taskId) return;
       if (status === "restored") {
         focusCard.current = taskId;
         // The focus goes to the card, out of the message, which then goes
@@ -355,7 +361,7 @@ export function DeleteTaskButton({
         shown = true;
         showDeleted(deleted);
       };
-      closeThen(show);
+      closeThen(show, task.id);
       // Should the panel not say it closed, the message comes all the same.
       setTimeout(show, 1_500);
     });

@@ -54,7 +54,7 @@ type UnsavedChanges = {
    * Closes the panel without asking, and calls `afterClose` once it is closed,
    * in place of giving the focus back to the card (a task just deleted).
    */
-  closeThen: (afterClose: () => void) => void;
+  closeThen: (afterClose: () => void, taskId: number) => void;
 };
 
 const UnsavedContext = createContext<UnsavedChanges | null>(null);
@@ -82,8 +82,14 @@ export function useUnsavedChanges(dirty: boolean): {
   return { discardAndClose };
 }
 
-/** For what in the panel closes it on its own (Delete). */
-export function useClosePanel(): (afterClose: () => void) => void {
+/**
+ * For what in the panel closes it on its own (Delete): closes the panel of
+ * `taskId`, then runs `afterClose` in place of giving the card the focus.
+ */
+export function useClosePanel(): (
+  afterClose: () => void,
+  taskId: number,
+) => void {
   const unsaved = useContext(UnsavedContext);
   if (!unsaved) throw new Error("useClosePanel needs a <TaskPanel>.");
   return unsaved.closeThen;
@@ -308,8 +314,10 @@ export function TaskPanel({
   const closeRef = useRef(close);
   const requestOpenRef = useRef(requestOpen);
   const openRef = useRef(open);
+  const shownRef = useRef(shown);
   useEffect(() => {
     openRef.current = open;
+    shownRef.current = shown;
     discardRef.current = discard;
     closeRef.current = close;
     requestOpenRef.current = requestOpen;
@@ -325,12 +333,17 @@ export function TaskPanel({
     () => ({
       setDirty,
       discardAndClose: () => discardRef.current(),
-      closeThen: (then: () => void) => {
-        // Closed already (Escape while a delete was on its way): now, and
-        // nothing is kept for the next time the panel closes.
-        if (!openRef.current) return then();
-        afterClose.current = then;
-        discardRef.current();
+      closeThen: (then: () => void, taskId: number) => {
+        if (openRef.current) {
+          // Another task's panel, opened meanwhile: left as it is.
+          if (shownRef.current !== String(taskId)) return then();
+          afterClose.current = then;
+          return discardRef.current();
+        }
+        // Still closing (Escape while the delete was on its way): its close
+        // gives the focus. Closed: at once, and nothing is kept for later.
+        if (content.current) afterClose.current = then;
+        else then();
       },
     }),
     [],
@@ -350,6 +363,8 @@ export function TaskPanel({
             tabIndex={-1}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
+              // Nothing from an earlier close is run at the next one.
+              afterClose.current = null;
               (event.currentTarget as HTMLElement | null)?.focus();
             }}
             onEscapeKeyDown={(event) => {
