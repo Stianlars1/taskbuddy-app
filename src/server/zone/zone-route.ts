@@ -77,7 +77,8 @@ function failed(error: unknown): NextResponse {
  * `POST /<locale>/time-zone` with `{ "timeZone": "Europe/Oslo" }`, the
  * browser's zone: tells the API (`PUT /api/v2/time-zone/browser`; an id the API
  * does not know falls back to `GET /api/v2/time-zone`: its MANUAL zone, else the
- * browser's in AUTO), saves the answer in the zone cookie and answers the zone the user's days are now counted in.
+ * browser's in AUTO), saves the answer in the zone cookie and answers the zone
+ * the user's days are now counted in.
  */
 export async function zoneRoute(
   request: NextRequest,

@@ -234,15 +234,15 @@ follows the browser's zone, MANUAL is a zone the user picked (in the old app's s
 
 - The browser reports its zone once per page load, and again when the tab comes back with another zone, to the app's
   route `POST /{locale}/time-zone` (`src/server/zone/zone-route.ts`: this site only, JSON, a small body), which calls
-  `PUT /api/v2/time-zone/browser`. An id the API does not know (400; the API's zones are the JVM's, the browser's
-  ICU may know newer ones) falls back to `GET /api/v2/time-zone`: a MANUAL zone there stays; in AUTO the days are
-  counted in the browser's zone, which the route has checked, and never in the API's own placeholder ("UTC" before any
-  report). AUTO means the browser's zone, so the first page after sign-in keeps its day. A move inside the app does
-  not report, and a report that failed is not sent again until the next page load or another zone. A route and not a server action: an action that sets a cookie makes Next render the
-  page again each time. The route answers the zone now in use; a page that shows a day (the board) says which zone it
-  was counted in (`ZoneShown`, `src/components/zone/shown-zone.tsx`), and only when the two differ the browser
-  refreshes, once per answer. The route does not judge by the request's cookies: another report may have saved a zone
-  since the page was rendered.
+  `PUT /api/v2/time-zone/browser`. An id the API does not know (400; the API's zones are the JVM's, the browser's ICU
+  may know newer ones) falls back to `GET /api/v2/time-zone`: a MANUAL zone there stays; in AUTO the days are counted in
+  the browser's zone, which the route has checked, and never in the API's own placeholder ("UTC" before any report).
+  AUTO means the browser's zone, so the first page after sign-in keeps its day. A move inside the app does not report,
+  and a report that failed is not sent again until the next page load, another zone or a sign-in. A route and not a
+  server action: an action that sets a cookie makes Next render the page again each time. The route answers the zone now
+  in use; a page that shows a day (the board) says which zone it was counted in (`ZoneShown`,
+  `src/components/zone/shown-zone.tsx`), and only when the two differ the browser refreshes, once per answer. The route
+  does not judge by the request's cookies: another report may have saved a zone since the page was rendered.
 - Two cookies bring the zone to the server's render. `tb_zone_browser` (`__Host-tb_zone_browser` on https, which
   another host of the domain cannot set; the server prefers it) is the browser's zone, written by a script before
   anything is painted, on the auth pages and the signed-in ones. `tb_zone`

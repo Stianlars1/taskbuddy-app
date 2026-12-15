@@ -94,8 +94,7 @@ export function readSavedZone(value: string | undefined): SavedZone | null {
  * - a saved MANUAL zone: the user picked it;
  * - a saved AUTO zone: the browser's zone when the browser now says another
  *   (AUTO follows the browser; the report tells the API next), else the saved
- *   one (the API may have answered another zone than the browser's, when it
- *   does not know that id);
+ *   one (the API may answer its own name for the browser's zone, an alias);
  * - nothing saved: the API's stored zone (`stored`), the browser's in AUTO;
  * - nothing known: the browser's zone, else `fallbackTimeZone`.
  */
