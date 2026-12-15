@@ -153,6 +153,8 @@ describe("other values are refused", () => {
     "/en/sign-out",
     "/en/task-search",
     "/nb/task-search/",
+    "/en/time-zone",
+    "/nb/time-zone/",
     "/nb/sign-out/",
     "/en/sign-out?x=1",
     "/EN/sign-out",

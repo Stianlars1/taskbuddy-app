@@ -15,6 +15,7 @@ import { laneViews } from "@/lib/board/view";
 import { taskInAddress, taskParam } from "@/lib/task/url";
 import { getMyBoard } from "@/server/boards/my-boards";
 import { getMyTask } from "@/server/tasks/my-tasks";
+import { currentTimeZone } from "@/server/zone/user-zone";
 
 // The id is only known on request: everything that reads it waits behind the
 // <Suspense>, and the shell around it is made at build time. `?task=` names the
@@ -51,8 +52,9 @@ async function Board({
     getLocale(),
     getMessages(),
   ]);
-  // After the board is read: a day depends on the request, not on the build.
-  const today = boardToday();
+  // After the board is read: a day depends on the request (the user's zone),
+  // not on the build.
+  const today = boardToday(await currentTimeZone());
   const facts = boardFacts(board, today);
 
   return (

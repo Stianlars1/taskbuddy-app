@@ -22,8 +22,8 @@ const filterBar = (page: Page) =>
 const count = (page: Page) => page.locator("[data-filter-count]");
 const live = (page: Page) => page.locator("[role=status][aria-live]").last();
 
-/** Today as the app counts it (one helper, in the board's time zone). */
-const today = boardToday();
+/** Today as the app counts it: in the browser's zone (playwright.config.ts). */
+const today = boardToday("Europe/Oslo");
 
 const cards: StubCardInput[] = [
   {

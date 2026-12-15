@@ -1,16 +1,10 @@
 import { type CalendarDay, todayIn } from "@/lib/date/calendar";
 
 /**
- * The time zone "today" is counted in for overdue and due this week. The API
- * keeps no time zone for a user yet, and the users are in Norway. It is the
- * server's day, passed to the browser, so both render the same.
+ * Today, for the board, the panel, the search and the board's filter, in the
+ * user's own time zone (`userTimeZone` in src/server/zone). It is worked out on
+ * the server and passed to the browser, so both render the same day.
  */
-export const boardTimeZone = "Europe/Oslo";
-
-/**
- * Today, for the board, the panel, the search and the board's filter: the one
- * place it is worked out, so that the user's own time zone can take over here.
- */
-export function boardToday(now?: number): CalendarDay {
-  return todayIn(boardTimeZone, now);
+export function boardToday(timeZone: string, now?: number): CalendarDay {
+  return todayIn(timeZone, now);
 }

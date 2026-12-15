@@ -382,7 +382,7 @@ function DueField({
                 onChange(dayOfLocalDate(date));
                 setOpen(false);
               }}
-              // The board's today (one time zone for every user, for now).
+              // The user's today, in their own time zone (src/lib/zone).
               today={localDateOf(today)}
               startMonth={localDateOf(firstDueDay)}
               disabled={{ before: localDateOf(firstDueDay) }}

@@ -43,28 +43,34 @@ function request(
 
 const ask = (q: unknown) => request(JSON.stringify({ q }));
 
-/** The API's answers, by path: the search and the boards list. */
-function api(search: Response, boards?: Response) {
+/** The API's answers, by path: the search, the user's zone and the boards list. */
+function api(
+  search: Response,
+  boards?: Response,
+  zone = { timeZone: "Europe/Oslo", timeZoneMode: "AUTO" },
+) {
   fetchMock.mockImplementation(async (url) =>
     new URL(url).pathname === "/api/v2/search"
       ? search
-      : (boards ??
-        Response.json([
-          {
-            id: 3,
-            name: "Launch",
-            isDefault: true,
-            taskCount: 4,
-            visibleTaskCount: 4,
-          },
-          {
-            id: 9,
-            name: "Cabin",
-            isDefault: false,
-            taskCount: 1,
-            visibleTaskCount: 1,
-          },
-        ])),
+      : new URL(url).pathname === "/api/v2/time-zone"
+        ? Response.json(zone)
+        : (boards ??
+          Response.json([
+            {
+              id: 3,
+              name: "Launch",
+              isDefault: true,
+              taskCount: 4,
+              visibleTaskCount: 4,
+            },
+            {
+              id: 9,
+              name: "Cabin",
+              isDefault: false,
+              taskCount: 1,
+              visibleTaskCount: 1,
+            },
+          ])),
   );
 }
 
@@ -269,5 +275,74 @@ describe("searchRoute", () => {
     api(Response.json([]));
     const response = await searchRoute(ask("x"), "en");
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("the day a due date is counted from", () => {
+  // 12:00 UTC on 10 December is 02:00 on 11 December in Kiritimati.
+  const dueTomorrowInOslo = () =>
+    Response.json([
+      {
+        id: 42,
+        title: "Forsikring",
+        statusId: 2,
+        boardIds: [],
+        priority: null,
+        dueDate: "2026-12-11",
+        tags: [],
+      },
+    ]);
+  const stateOf = async (response: Response) => {
+    const { body } = await read(response);
+    return body.status === "found" ? body.hits[0]?.due?.state : body.status;
+  };
+  const withCookies = (cookie: string) =>
+    request(JSON.stringify({ q: "fors" }), {}, `tb_access=${token}; ${cookie}`);
+
+  it("is the API's zone when none is saved: the browser's in AUTO", async () => {
+    api(dueTomorrowInOslo());
+    expect(await stateOf(await searchRoute(ask("fors"), "en"))).toBe(
+      "thisWeek",
+    );
+    api(dueTomorrowInOslo());
+    expect(
+      await stateOf(
+        await searchRoute(
+          withCookies("tb_zone_browser=Pacific%2FKiritimati"),
+          "en",
+        ),
+      ),
+    ).toBe("today");
+  });
+
+  it("is a picked zone, also when the browser is elsewhere", async () => {
+    api(dueTomorrowInOslo(), undefined, {
+      timeZone: "Pacific/Kiritimati",
+      timeZoneMode: "MANUAL",
+    });
+    expect(
+      await stateOf(
+        await searchRoute(withCookies("tb_zone_browser=Europe%2FOslo"), "en"),
+      ),
+    ).toBe("today");
+  });
+
+  it("is the saved zone, without asking the API", async () => {
+    api(dueTomorrowInOslo());
+    expect(
+      await stateOf(
+        await searchRoute(
+          withCookies(
+            "tb_zone=MANUAL|Pacific%2FKiritimati|Europe%2FOslo; tb_zone_browser=Europe%2FOslo",
+          ),
+          "en",
+        ),
+      ),
+    ).toBe("today");
+    expect(
+      fetchMock.mock.calls.some(
+        ([url]) => new URL(url).pathname === "/api/v2/time-zone",
+      ),
+    ).toBe(false);
   });
 });

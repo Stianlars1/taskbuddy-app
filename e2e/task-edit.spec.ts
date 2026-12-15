@@ -94,10 +94,10 @@ function dayButton(page: Page, day: string) {
   });
 }
 
-/** The board's today: Oslo's, as the panel's picker has it. */
-function osloToday(): string {
+/** The user's today, as the panel's picker has it: the browser's zone's. */
+function todayIn(timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Oslo",
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -119,7 +119,7 @@ for (const timezoneId of ["Europe/Oslo", "America/New_York", "UTC"]) {
         ),
       ).toBe(timezoneId);
       // The picker opens on the board's month; the 15th is in every month.
-      const day = `${osloToday().slice(0, 8)}15`;
+      const day = `${todayIn(timezoneId).slice(0, 8)}15`;
       await form(page).getByRole("button", { name: "Add due date" }).click();
       await dayButton(page, day).click();
       await expect(

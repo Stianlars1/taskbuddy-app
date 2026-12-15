@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { getPathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 
+import { clearSavedZone } from "../zone/cookies";
 import { clearSessionCookies } from "./cookies";
 import { signInPath } from "./paths";
 
@@ -63,5 +64,7 @@ export function signOut(headers: Headers, locale: string): NextResponse {
   // 303: the browser asks for sign-in with GET.
   const response = answer(303, null, getPathname({ href: signInPath, locale }));
   clearSessionCookies(response.cookies);
+  // The saved zone is this user's (src/server/zone).
+  clearSavedZone(response.cookies);
   return response;
 }

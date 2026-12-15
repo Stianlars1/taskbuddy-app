@@ -5,6 +5,7 @@ import { AuthBoard } from "@/components/auth/auth-board";
 import { Logo } from "@/components/brand/logo";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { ZoneScript } from "@/components/zone/zone-script";
 
 export const metadata: Metadata = {
   title: { template: "%s | TaskBuddy", default: "TaskBuddy" },
@@ -22,6 +23,9 @@ export default async function AuthLayout({
 
   return (
     <div className="flex flex-1">
+      {/* The browser's time zone, kept for the pages after sign-in
+          (src/lib/zone/zone.ts). Nothing here shows a day: no reload. */}
+      <ZoneScript />
       <div className="flex w-full min-w-0 flex-col px-6 pt-6 pb-7 md:w-1/2 md:px-10 md:py-8">
         {/* As high as the logo: the buttons are higher on a wide screen and
             must not push the page down. */}

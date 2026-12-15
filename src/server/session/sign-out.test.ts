@@ -22,12 +22,16 @@ function post(headers: Record<string, string>, locale = "en") {
   };
 }
 
+// The two session cookies, and the zone saved for this user (src/server/zone).
 const bothDeleted = [
   expect.stringMatching(
     /^tb_access=; Path=\/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=lax$/,
   ),
   expect.stringMatching(
     /^tb_refresh=; Path=\/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=lax$/,
+  ),
+  expect.stringMatching(
+    /^tb_zone=; Path=\/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=lax$/,
   ),
 ];
 
