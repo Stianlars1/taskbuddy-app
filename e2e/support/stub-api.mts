@@ -624,6 +624,153 @@ async function answerChecklist(
   return answer(200);
 }
 
+// The user's time zone (TimeZoneV2Controller), with knobs of its own for the
+// tests, kept apart from the account's: `POST /stub/time-zone`.
+
+type ZoneState = {
+  /** The zone the user picked (MANUAL), or null for AUTO. */
+  picked: string | null;
+  /** The browser's last report. */
+  browser: string | null;
+  /**
+   * The user's own zone (`user_settings.time_zone`): set by a pick, kept after
+   * a switch back to AUTO, which answers it until the browser reports.
+   */
+  own: string | null;
+  /** Ids the stub answers with 400, as the API does for one the JVM does not know. */
+  unknown: string[];
+  /** The browser reports, as sent (also the refused ones), oldest first. */
+  reports: unknown[];
+  /** How many times `GET /api/v2/time-zone` was asked. */
+  reads: number;
+};
+
+const zoneStates = new Map<Account, ZoneState>();
+function zoneOf(account: Account): ZoneState {
+  let state = zoneStates.get(account);
+  if (!state) {
+    state = {
+      picked: null,
+      browser: null,
+      own: null,
+      unknown: [],
+      reports: [],
+      reads: 0,
+    };
+    zoneStates.set(account, state);
+  }
+  return state;
+}
+
+/**
+ * Like the API (TimeZoneV2Service.read): MANUAL the pick; AUTO the browser's
+ * last report, else the user's own zone, else `UTC`.
+ */
+function zoneAnswerOf(state: ZoneState) {
+  return state.picked
+    ? { timeZone: state.picked, timeZoneMode: "MANUAL" }
+    : { timeZone: state.browser ?? state.own ?? "UTC", timeZoneMode: "AUTO" };
+}
+
+/**
+ * A zone the API knows. The JVM's ids are case-exact ("europe/oslo" is not
+ * one, though `Intl` takes it): every part of an IANA id starts with a
+ * capital ("UTC", "America/Argentina/Buenos_Aires", "Etc/GMT+1").
+ */
+function isKnownZone(state: ZoneState, value: unknown): value is string {
+  if (typeof value !== "string" || state.unknown.includes(value)) return false;
+  if (!/^[A-Za-z][A-Za-z0-9/_+-]{0,49}$/.test(value)) return false;
+  if (value.split("/").some((part) => !/^[A-Z]/.test(part))) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when it answered: a time-zone route, or the stub's own. */
+async function answerTimeZone(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<boolean> {
+  const route = `${request.method} ${request.url}`;
+  // Not in the API: { email, picked?, browser?, unknown? }, answering what was
+  // asked. `browser` is the zone a browser reported before.
+  if (route === "POST /stub/time-zone") {
+    const body = await readBody(request);
+    const account = accounts.get(String(body.email));
+    if (!account) return (refuse(response), true);
+    const state = zoneOf(account);
+    if (body.picked === null || typeof body.picked === "string") {
+      state.picked = body.picked;
+      // A pick is the user's own zone too (`time_zone`), kept after AUTO.
+      if (body.picked !== null) state.own = body.picked;
+    }
+    if (body.browser === null || typeof body.browser === "string") {
+      state.browser = body.browser;
+    }
+    if (Array.isArray(body.unknown)) state.unknown = body.unknown.map(String);
+    json(response, 200, { reports: state.reports, reads: state.reads });
+    return true;
+  }
+  if (
+    route !== "GET /api/v2/time-zone" &&
+    route !== "PUT /api/v2/time-zone/browser" &&
+    route !== "PUT /api/v2/time-zone"
+  ) {
+    return false;
+  }
+  const account = caller(request);
+  if (account === "unauthorized") {
+    return (fail(response, 401, "UNAUTHORIZED"), true);
+  }
+  if (account.away) return (response.destroy(), true);
+  const state = zoneOf(account);
+  if (route === "GET /api/v2/time-zone") {
+    state.reads += 1;
+    json(response, 200, zoneAnswerOf(state));
+    return true;
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(await readText(request));
+  } catch {
+    return (fail(response, 400, "VALIDATION_FAILED"), true);
+  }
+  const fields =
+    typeof body === "object" && body !== null ? Object.keys(body) : [];
+  const values = (body ?? {}) as Record<string, unknown>;
+  if (route === "PUT /api/v2/time-zone/browser") {
+    state.reports.push(body);
+    // Exactly { timeZone }, a zone the API knows.
+    if (fields.join() !== "timeZone" || !isKnownZone(state, values.timeZone)) {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    state.browser = values.timeZone;
+    json(response, 200, zoneAnswerOf(state));
+    return true;
+  }
+  // PUT /api/v2/time-zone: exactly { timeZoneMode, timeZone }.
+  const mode = values.timeZoneMode;
+  if (
+    fields.length !== 2 ||
+    (mode !== "AUTO" && mode !== "MANUAL") ||
+    !isKnownZone(state, values.timeZone)
+  ) {
+    return (fail(response, 400, "VALIDATION_FAILED"), true);
+  }
+  if (mode === "MANUAL") {
+    state.picked = values.timeZone;
+    state.own = values.timeZone;
+  } else {
+    state.picked = null;
+    state.browser = values.timeZone;
+  }
+  json(response, 200, zoneAnswerOf(state));
+  return true;
+}
+
 async function answer(
   request: IncomingMessage,
   response: ServerResponse,
@@ -710,6 +857,7 @@ async function answer(
   }
 
   if (await answerChecklist(request, response)) return;
+  if (await answerTimeZone(request, response)) return;
 
   const boardPath = /^\/api\/v2\/boards(?:\/(\d+))?$/.exec(request.url ?? "");
   if (request.method === "GET" && boardPath) {

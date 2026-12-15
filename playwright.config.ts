@@ -9,6 +9,9 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "retain-on-failure",
+    // The day the app shows is the browser's (src/lib/zone): the same on every
+    // machine, also CI's (UTC). time-zone.spec.ts tries the others.
+    timezoneId: "Europe/Oslo",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

@@ -103,6 +103,33 @@ test.describe("Tags in the task panel", () => {
     ).toBeVisible();
   });
 
+  test("the user's matching tags come first, Enter takes the first of them, and Create is last", async ({
+    page,
+  }) => {
+    await openTask(page);
+    await addButton(page).click();
+    // A prefix of the user's own tag: not a new tag "øko".
+    await field(page).fill("øko");
+    await expect(page.getByRole("option")).toHaveText([
+      "Økonomi",
+      "Create “øko”",
+    ]);
+    await page.keyboard.press("Enter");
+    await expect(chips(page)).toHaveText(["Design", "Kunde", "Økonomi"]);
+
+    // With no tag of the user's to match, Enter makes the new one.
+    await addButton(page).click();
+    await field(page).fill("Lansering");
+    await expect(page.getByRole("option")).toHaveText(["Create “Lansering”"]);
+    await page.keyboard.press("Enter");
+    await expect(chips(page)).toHaveText([
+      "Design",
+      "Kunde",
+      "Økonomi",
+      "Lansering",
+    ]);
+  });
+
   test("nothing is added while the user's tags are read, so no second tag of another case", async ({
     page,
   }) => {

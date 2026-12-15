@@ -15,7 +15,13 @@ const baseURL = `http://localhost:${port}`;
 export default defineConfig<{ apiURL: string }>({
   testDir: "./e2e-api",
   reporter: "list",
-  use: { baseURL, apiURL, trace: "retain-on-failure" },
+  // The day the app shows is the browser's (src/lib/zone): the same on every machine.
+  use: {
+    baseURL,
+    apiURL,
+    trace: "retain-on-failure",
+    timezoneId: "Europe/Oslo",
+  },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: `npm run build && npm run start -- --port ${port}`,

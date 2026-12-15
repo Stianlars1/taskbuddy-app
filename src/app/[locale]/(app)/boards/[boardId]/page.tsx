@@ -9,12 +9,14 @@ import { TaskPanel, TaskPanelLoading } from "@/components/task/task-panel";
 import { TaskPanelContents } from "@/components/task/task-panel-contents";
 import { TaskTrash } from "@/components/task/task-trash";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ZoneShown } from "@/components/zone/shown-zone";
 import { boardFacts } from "@/lib/board/columns";
 import { boardToday } from "@/lib/board/time-zone";
 import { laneViews } from "@/lib/board/view";
 import { taskInAddress, taskParam } from "@/lib/task/url";
 import { getMyBoard } from "@/server/boards/my-boards";
 import { getMyTask } from "@/server/tasks/my-tasks";
+import { currentTimeZone } from "@/server/zone/user-zone";
 
 // The id is only known on request: everything that reads it waits behind the
 // <Suspense>, and the shell around it is made at build time. `?task=` names the
@@ -51,12 +53,17 @@ async function Board({
     getLocale(),
     getMessages(),
   ]);
-  // After the board is read: a day depends on the request, not on the build.
-  const today = boardToday();
+  // After the board is read: a day depends on the request (the user's zone),
+  // not on the build.
+  const zone = await currentTimeZone();
+  const today = boardToday(zone);
   const facts = boardFacts(board, today);
 
   return (
     <>
+      {/* The zone this day was counted in: the browser's report renders the
+          page again when the user's is another. */}
+      <ZoneShown zone={zone} />
       <div className="flex flex-col gap-2 px-4 pt-6 pb-4 md:px-8">
         <div className="flex items-center gap-3">
           <BoardIcon className="size-6" />

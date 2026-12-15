@@ -69,12 +69,14 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // The API, the one call to Google, and the browser's one call: the search
-    // palette asking the app's own route (which asks the API on the server).
+    // The API, the one call to Google, and the browser's two calls to the
+    // app's own routes (which ask the API on the server): the search palette,
+    // and the report of the browser's time zone.
     files: [
       "src/server/api/**",
       "src/server/recaptcha/verify.ts",
       "src/components/search/ask.ts",
+      "src/components/zone/report.ts",
     ],
     rules: {
       "no-restricted-globals": "off",

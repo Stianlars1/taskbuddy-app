@@ -21,6 +21,7 @@ import { type Session, signIn, signUp } from "../api/auth";
 import { isApiError } from "../api/errors";
 import { verifyRecaptcha } from "../recaptcha/verify";
 import { writeSessionCookies } from "../session/cookies";
+import { clearSavedZone } from "../zone/cookies";
 import { safeNext } from "../session/safe-next";
 
 // Anyone can call these with anything, with or without the forms. The password
@@ -61,7 +62,10 @@ async function enterApp(
   session: Session,
   data: FormData,
 ): Promise<{ goTo: string }> {
-  writeSessionCookies(await cookies(), session);
+  const store = await cookies();
+  writeSessionCookies(store, session);
+  // A zone saved for whoever was signed in before (src/server/zone).
+  clearSavedZone(store);
   const locale = data.get("locale");
   const home = `/${hasLocale(routing.locales, locale) ? locale : routing.defaultLocale}`;
   // Decided here in both cases: the browser only goes where it is told.
