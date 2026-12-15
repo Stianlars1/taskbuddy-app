@@ -206,10 +206,30 @@ test.describe("Moving a card while filtered", () => {
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
   }
 
-  /** Presses the key and waits until the drag has said where the card is. */
-  async function step(page: Page, key: string, said: string) {
-    await page.keyboard.press(key);
-    await expect(live(page)).toContainText(said);
+  /**
+   * Moves the held Echo left into Created. The drag's arrow keys count the
+   * card's own lane as "to the left" of the card (the lane's edge is left of
+   * the card's), so the first ArrowLeft only moves it onto its own lane,
+   * silently (dnd-kit's sortableKeyboardCoordinates; the same without a
+   * filter). The second reaches Created, the first lane: nothing is left of it.
+   */
+  async function toCreated(page: Page) {
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(live(page)).toContainText("Echo is now in Created");
+  }
+
+  /** Moves the held Echo up or down in Created to `place` of 3. */
+  async function toPlace(page: Page, place: number) {
+    for (;;) {
+      const said = (await live(page).textContent()) ?? "";
+      const now = Number(/place (\d) of 3/.exec(said)?.[1]);
+      expect(now).toBeGreaterThan(0);
+      if (now === place) return;
+      const next = now < place ? now + 1 : now - 1;
+      await page.keyboard.press(now < place ? "ArrowDown" : "ArrowUp");
+      await expect(live(page)).toContainText(`place ${next} of 3`);
+    }
   }
 
   async function drop(page: Page) {
@@ -228,14 +248,9 @@ test.describe("Moving a card while filtered", () => {
     const board = await openBoard(page, "?priority=high");
     await expect(titles(page, "Created")).toHaveText(["Alpha", "Charlie"]);
     await pickUp(page, "Echo");
-    await step(page, "ArrowLeft", "Echo is now in Created");
+    await toCreated(page);
     // Between Alpha and Charlie, as the filtered lane shows it.
-    for (let i = 0; i < 3; i += 1) {
-      if ((await live(page).textContent())?.includes("place 2 of 3")) break;
-      const below = /place 3 of 3/.test((await live(page).textContent()) ?? "");
-      await page.keyboard.press(below ? "ArrowUp" : "ArrowDown");
-      await page.waitForTimeout(50);
-    }
+    await toPlace(page, 2);
     await expect(live(page)).toContainText(
       "Echo is now in Created, place 2 of 3.",
     );
@@ -260,12 +275,8 @@ test.describe("Moving a card while filtered", () => {
   test("below the last shown card lands right after it", async ({ page }) => {
     const board = await openBoard(page, "?priority=high");
     await pickUp(page, "Echo");
-    await step(page, "ArrowLeft", "Echo is now in Created");
-    for (let i = 0; i < 3; i += 1) {
-      if ((await live(page).textContent())?.includes("place 3 of 3")) break;
-      await page.keyboard.press("ArrowDown");
-      await page.waitForTimeout(50);
-    }
+    await toCreated(page);
+    await toPlace(page, 3);
     await expect(live(page)).toContainText(
       "Echo is now in Created, place 3 of 3.",
     );

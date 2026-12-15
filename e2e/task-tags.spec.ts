@@ -33,7 +33,9 @@ async function openTask(page: Page): Promise<{
     // Gives the user a tag this task does not have.
     { status: "IN_PROGRESS", title: "Pay the bills", tags: ["Økonomi"] },
   ]);
-  const id = board.columns.flatMap(({ cards }) => cards)[0].id;
+  const id = board.columns
+    .flatMap(({ cards }) => cards)
+    .find(({ title }) => title === "Plan the launch")!.id;
   await signIn(page, account);
   await page.goto(`/en/boards/${board.id}?task=${id}`);
   await expect(form(page)).toBeVisible();
@@ -44,7 +46,7 @@ test.describe("Tags in the task panel", () => {
   test("adds one of the user's tags and a new one, removes one, and saves the names", async ({
     page,
   }) => {
-    const { account } = await openTask(page);
+    const { account, id } = await openTask(page);
     await expect(chips(page)).toHaveText(["Design", "Kunde"]);
 
     await panel(page)
@@ -71,8 +73,10 @@ test.describe("Tags in the task panel", () => {
     expect(await patchesInStub(page.request, account)).toEqual([
       { tags: ["Design", "Økonomi", "Lansering"] },
     ]);
-    // The card on the board is read again.
-    await expect(card(page, "Plan the launch")).toContainText("Lansering");
+    // The card on the board, behind the panel, is read again.
+    await expect(page.locator(`[data-card-id="${id}"]`)).toContainText(
+      "Lansering",
+    );
 
     await page.reload();
     await expect(chips(page)).toHaveText(["Design", "Økonomi", "Lansering"]);
