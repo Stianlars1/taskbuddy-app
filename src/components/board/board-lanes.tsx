@@ -50,12 +50,14 @@ import {
   type Place,
   targetOf,
 } from "@/lib/board/move";
+import { filterLanes, isFiltering, placeInColumn } from "@/lib/board/filter";
 import type { CardView, LaneView } from "@/lib/board/view";
 import { useTaskPanel } from "@/components/task/task-panel";
 import { moveCardAction, type MoveResult } from "@/server/boards/actions";
 
 import { AddTask } from "./add-task";
 import { BoardCard } from "./board-card";
+import { BoardFilterBar, useBoardFilter } from "./board-filter";
 import { StatusIcon } from "./status-icon";
 
 function SortableCard({
@@ -134,10 +136,13 @@ function Lane({
   boardId,
   lane,
   disabled,
+  filtered,
 }: {
   boardId: string;
   lane: LaneView;
   disabled: boolean;
+  /** Whether a filter hides some of the lane's cards, or may. */
+  filtered: boolean;
 }) {
   const t = useTranslations("Board");
   const headingId = `lane-${lane.statusId}`;
@@ -191,7 +196,7 @@ function Lane({
               <Inbox aria-hidden="true" className="size-4" />
             </span>
             <p className="max-w-[190px] text-[13px]/[18px] text-muted-foreground">
-              {t(`empty.${lane.code}`)}
+              {filtered ? t("filter.emptyLane") : t(`empty.${lane.code}`)}
             </p>
           </div>
         )}
@@ -225,6 +230,10 @@ type Notice = "changed" | "failed";
  * A drop shows the card in its new place at once and asks the server to move
  * it. The server has the page read the board again, and that board is what the
  * lanes show next: when the move failed, the card is back where it was.
+ *
+ * While a filter is on, the cards it hides are left out of the lanes and the
+ * drag alike, and a drop is placed in the whole column: before the shown card
+ * it lands on, or right after the last shown one (filter.ts, placeInColumn).
  */
 export function BoardLanes({
   boardId,
@@ -238,13 +247,21 @@ export function BoardLanes({
   const t = useTranslations("Board");
   const locale = useLocale();
   const contextId = useId();
+  // Every card, as the server sent them or as a move has them until it answers.
   const [shownLanes, showLanes] = useOptimistic(lanes);
+  const [filter, setFilter] = useBoardFilter();
+  const filtering = isFiltering(filter);
+  // The cards the filter lets through: what the lanes show and the drag moves.
+  const visibleLanes = useMemo(
+    () => filterLanes(shownLanes, filter),
+    [shownLanes, filter],
+  );
   // The lanes while a card is held: a card moved over another lane is in that
   // lane, so that the lane makes room for it.
   const [heldLanes, holdLanes] = useState<LaneView[] | null>(null);
   const [pending, startMove] = useTransition();
   const [notice, setNotice] = useState<Notice | null>(null);
-  const current = heldLanes ?? shownLanes;
+  const current = heldLanes ?? visibleLanes;
   // For the drag's own callbacks, which run outside of a render.
   const currentRef = useRef(current);
   useLayoutEffect(() => {
@@ -374,7 +391,7 @@ export function BoardLanes({
     },
     onDragCancel: ({ active }) => {
       // Back where it was before it was picked up.
-      const at = spokenPlace(lanes, active, null);
+      const at = spokenPlace(filterLanes(lanes, filter), active, null);
       return at ? t("drag.cancelled", at) : undefined;
     },
   };
@@ -399,7 +416,7 @@ export function BoardLanes({
 
   function onDragStart() {
     setNotice(null);
-    holdLanes(shownLanes);
+    holdLanes(visibleLanes);
   }
 
   // Into another lane while held. Within a lane, the lane's sorting moves the
@@ -410,7 +427,7 @@ export function BoardLanes({
     if (!active || !over || active.kind !== "card") return;
     // From the lanes as they are by now: two of these can come before a render.
     holdLanes((held) => {
-      const lanesNow = held ?? shownLanes;
+      const lanesNow = held ?? visibleLanes;
       const from = findCard(lanesNow, active.id);
       const overLane =
         over.kind === "lane" ? over.id : findCard(lanesNow, over.id)?.statusId;
@@ -429,14 +446,18 @@ export function BoardLanes({
   function onDragEnd(event: DragEndEvent) {
     const active = parseKey(event.active.id);
     const over = event.over ? parseKey(event.over.id) : null;
-    const lanesNow = heldLanes ?? shownLanes;
+    const lanesNow = heldLanes ?? visibleLanes;
     if (!active || !over || active.kind !== "card") return holdLanes(null);
-    const to = placeFor(lanesNow, active.id, over, event);
-    if (!to || isAt(shownLanes, active.id, to)) return holdLanes(null);
-
-    const moved = moveCard(lanesNow, active.id, to);
+    const shownTo = placeFor(lanesNow, active.id, over, event);
+    if (!shownTo || isAt(visibleLanes, active.id, shownTo)) {
+      return holdLanes(null);
+    }
+    // The place among every card of the column, as the API counts it: the
+    // same as the shown place when nothing is filtered.
+    const to = placeInColumn(shownLanes, lanesNow, active.id, shownTo);
+    const moved = moveCard(shownLanes, active.id, to);
     // Shown at once and until the board comes back from the server.
-    holdLanes(moved);
+    holdLanes(filterLanes(moved, filter));
     startMove(async () => {
       showLanes(moved);
       holdLanes(null);
@@ -460,56 +481,72 @@ export function BoardLanes({
     });
   }
 
+  const count = (list: LaneView[]) =>
+    list.reduce((sum, { cards }) => sum + cards.length, 0);
+
   return (
-    <div className="relative mx-2 mb-4 flex flex-1 flex-col gap-3 overflow-x-auto rounded-[18px] bg-table p-2 md:mx-4 md:p-4">
-      {notice === "failed" && (
-        <div
-          role="alert"
-          className="sticky left-0 flex items-start gap-2 rounded-[10px] border border-destructive/45 bg-card px-3.5 py-2.5 text-[13px] text-destructive"
-        >
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 flex-none" />
-          <p>{t("drag.failed")}</p>
-        </div>
-      )}
-      <div role="status" className="sticky left-0 empty:hidden">
-        {notice === "changed" && (
-          <p className="flex items-start gap-2 rounded-[10px] border border-lane-border bg-card px-3.5 py-2.5 text-[13px] text-foreground">
-            <RefreshCw
+    <>
+      <BoardFilterBar
+        lanes={shownLanes}
+        filter={filter}
+        onChange={setFilter}
+        shown={count(visibleLanes)}
+        total={count(shownLanes)}
+      />
+      <div className="relative mx-2 mb-4 flex flex-1 flex-col gap-3 overflow-x-auto rounded-[18px] bg-table p-2 md:mx-4 md:p-4">
+        {notice === "failed" && (
+          <div
+            role="alert"
+            className="sticky left-0 flex items-start gap-2 rounded-[10px] border border-destructive/45 bg-card px-3.5 py-2.5 text-[13px] text-destructive"
+          >
+            <CircleAlert
               aria-hidden="true"
-              className="mt-0.5 size-4 flex-none text-muted-foreground"
+              className="mt-0.5 size-4 flex-none"
             />
-            {t("drag.changed")}
-          </p>
+            <p>{t("drag.failed")}</p>
+          </div>
         )}
-      </div>
-      <DndContext
-        id={contextId}
-        sensors={sensors}
-        collisionDetection={collisionDetection}
-        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-        accessibility={{
-          announcements,
-          screenReaderInstructions: { draggable: t("drag.instructions") },
-        }}
-        onDragStart={onDragStart}
-        onDragOver={onDragOver}
-        onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
-      >
-        <div
-          aria-busy={pending}
-          className="grid min-h-full flex-1 auto-cols-[minmax(16rem,1fr)] grid-flow-col items-start gap-3 md:auto-cols-[minmax(200px,1fr)]"
-        >
-          {current.map((lane) => (
-            <Lane
-              key={lane.statusId}
-              boardId={boardId}
-              lane={lane}
-              disabled={pending}
-            />
-          ))}
+        <div role="status" className="sticky left-0 empty:hidden">
+          {notice === "changed" && (
+            <p className="flex items-start gap-2 rounded-[10px] border border-lane-border bg-card px-3.5 py-2.5 text-[13px] text-foreground">
+              <RefreshCw
+                aria-hidden="true"
+                className="mt-0.5 size-4 flex-none text-muted-foreground"
+              />
+              {t("drag.changed")}
+            </p>
+          )}
         </div>
-      </DndContext>
-    </div>
+        <DndContext
+          id={contextId}
+          sensors={sensors}
+          collisionDetection={collisionDetection}
+          measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+          accessibility={{
+            announcements,
+            screenReaderInstructions: { draggable: t("drag.instructions") },
+          }}
+          onDragStart={onDragStart}
+          onDragOver={onDragOver}
+          onDragEnd={onDragEnd}
+          onDragCancel={onDragCancel}
+        >
+          <div
+            aria-busy={pending}
+            className="grid min-h-full flex-1 auto-cols-[minmax(16rem,1fr)] grid-flow-col items-start gap-3 md:auto-cols-[minmax(200px,1fr)]"
+          >
+            {current.map((lane) => (
+              <Lane
+                key={lane.statusId}
+                boardId={boardId}
+                lane={lane}
+                disabled={pending}
+                filtered={filtering}
+              />
+            ))}
+          </div>
+        </DndContext>
+      </div>
+    </>
   );
 }

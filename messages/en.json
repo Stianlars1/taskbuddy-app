@@ -48,6 +48,26 @@
       "ON_HOLD": "Nothing on hold.",
       "COMPLETED": "Nothing done yet."
     },
+    "filter": {
+      "region": "Filter the board",
+      "open": "Filter",
+      "openCount": "Filter, {count, plural, one {# filter on} other {# filters on}}",
+      "priority": "Priority",
+      "noPriority": "No priority",
+      "due": "Due date",
+      "overdue": "Overdue",
+      "week": "Due this week",
+      "noDue": "No due date",
+      "assignee": "Assignee",
+      "unassigned": "Unassigned",
+      "unnamed": "No name",
+      "tags": "Tags",
+      "noTags": "No tags on this board.",
+      "remove": "Remove the filter {name}",
+      "clear": "Clear filters",
+      "shown": "Showing {shown} of {total, plural, one {# task} other {# tasks}}",
+      "emptyLane": "No tasks here match the filter."
+    },
     "cardCount": "{count, plural, one {# task} other {# tasks}}",
     "tags": "Tags",
     "due": {
@@ -113,9 +133,26 @@
       "tags": "Tags",
       "assignee": "Assignee"
     },
+    "tags": {
+      "list": "The task's tags",
+      "remove": "Remove the tag {name}",
+      "add": "Add",
+      "addFirst": "Add a tag",
+      "pick": "Add a tag",
+      "placeholder": "Find or create a tag",
+      "create": "Create “{name}”",
+      "yours": "Your tags",
+      "loading": "Reading your tags …",
+      "unread": "Your tags could not be read. Type a name to add a tag.",
+      "typeToAdd": "Type a name to add a tag.",
+      "problems": {
+        "invalid": "A tag is 1 to 255 characters on one line, without tabs or other control characters.",
+        "there": "The task has this tag already.",
+        "full": "A task can have at most {max} tags."
+      }
+    },
     "noPriority": "None",
     "noDue": "No due date",
-    "noTags": "No tags",
     "noAssignee": "Nobody",
     "unnamed": "No name",
     "due": {

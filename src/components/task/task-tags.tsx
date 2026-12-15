@@ -1,0 +1,225 @@
+"use client";
+
+import { Plus, XIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { unstable_rethrow } from "next/navigation";
+import { useId, useState, useTransition } from "react";
+
+import { tagColour } from "@/components/board/board-card";
+import {
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Spinner } from "@/components/ui/spinner";
+import { tagTone } from "@/lib/board/columns";
+import { maxTags } from "@/lib/task/edit";
+import { addTag, tagSuggestions } from "@/lib/task/tags";
+import type { TaskView } from "@/lib/task/view";
+import { cn } from "@/lib/utils";
+import { tagSuggestionsAction } from "@/server/tags/actions";
+
+type Problem = "invalid" | "there" | "full";
+
+/**
+ * The task's tags, by name, behind the form's Save like its other fields: a
+ * chip with a remove button for each, and a list to add one from the user's
+ * tags or by a new name. A tag's colour comes from its name.
+ */
+export function TagField({
+  tags,
+  saved,
+  locale,
+  onChange,
+}: {
+  /** The names as edited. */
+  tags: string[];
+  /** The task's tags as saved, with the colour the server gave them. */
+  saved: TaskView["tags"];
+  locale: string;
+  onChange: (tags: string[]) => void;
+}) {
+  const t = useTranslations("TaskPanel.tags");
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState<Problem | null>(null);
+  // The user's tags, read the first time the list opens. null: not read (yet,
+  // or it failed); the field then offers only what is typed.
+  const [known, setKnown] = useState<string[] | null>(null);
+  const [asked, setAsked] = useState(false);
+  const [loading, startLoading] = useTransition();
+  const problemId = useId();
+
+  const toneOf = (name: string) =>
+    saved.find((tag) => tag.name === name)?.tone ?? tagTone(name);
+
+  function openList(next: boolean) {
+    setOpen(next);
+    setTyped("");
+    setProblem(null);
+    if (!next || asked) return;
+    setAsked(true);
+    startLoading(async () => {
+      try {
+        setKnown(await tagSuggestionsAction(locale));
+      } catch (error) {
+        // A redirect (to sign-in) goes on; otherwise only typing is offered.
+        unstable_rethrow(error);
+        console.error("Reading the tags failed.", error);
+        setAsked(false);
+      }
+    });
+  }
+
+  function add(name: string) {
+    const result = addTag(tags, name, known ?? []);
+    if (result.status !== "added") {
+      setProblem(result.status);
+      return;
+    }
+    onChange(result.tags);
+    setOpen(false);
+  }
+
+  const suggestions = tagSuggestions(known ?? [], tags, typed);
+  const name = typed.trim();
+  // A name to make: typed, and not one of the user's tags as it is written.
+  const offerNew =
+    name !== "" &&
+    !(known ?? []).some(
+      (one) => one.toLocaleLowerCase() === name.toLocaleLowerCase(),
+    );
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1 py-1">
+      {tags.length > 0 && (
+        <ul className="contents" aria-label={t("list")}>
+          {tags.map((tag) => (
+            <li
+              key={tag}
+              data-tag={tag}
+              className={cn(
+                "inline-flex h-6 max-w-full min-w-0 items-center gap-0.5 rounded-full pr-0.5 pl-2 text-xs/5 font-medium max-md:h-8",
+                tagColour[toneOf(tag)],
+              )}
+            >
+              <span className="truncate">{tag}</span>
+              <button
+                type="button"
+                aria-label={t("remove", { name: tag })}
+                title={t("remove", { name: tag })}
+                onClick={() => onChange(tags.filter((one) => one !== tag))}
+                className="inline-flex size-5 flex-none items-center justify-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none max-md:size-7 dark:hover:bg-white/15"
+              >
+                <XIcon aria-hidden="true" className="size-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {tags.length < maxTags ? (
+        <Popover open={open} onOpenChange={openList}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-field="tags-add"
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-input px-2 text-xs font-medium text-muted-foreground hover:border-border-strong hover:bg-hover hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:border-border-strong data-[state=open]:bg-hover max-md:h-8"
+            >
+              <Plus aria-hidden="true" className="size-3" />
+              {tags.length === 0 ? t("addFirst") : t("add")}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            className="w-72 overflow-hidden p-0 max-md:w-[min(20rem,calc(100vw-2rem))]"
+            aria-label={t("pick")}
+          >
+            <Command shouldFilter={false} loop>
+              <CommandInput
+                value={typed}
+                onValueChange={(value) => {
+                  setTyped(value);
+                  setProblem(null);
+                }}
+                placeholder={t("placeholder")}
+                aria-label={t("placeholder")}
+                aria-invalid={problem !== null || undefined}
+                aria-describedby={problem ? problemId : undefined}
+                maxLength={1000}
+              />
+              <CommandList className="max-h-64">
+                {offerNew && (
+                  <CommandGroup>
+                    <CommandItem
+                      value={`new:${name}`}
+                      onSelect={() => add(name)}
+                    >
+                      <Plus aria-hidden="true" />
+                      <span className="min-w-0 truncate">
+                        {t("create", { name })}
+                      </span>
+                    </CommandItem>
+                  </CommandGroup>
+                )}
+                {suggestions.length > 0 && (
+                  <CommandGroup heading={t("yours")}>
+                    {suggestions.map((one) => (
+                      <CommandItem
+                        key={one}
+                        value={`tag:${one}`}
+                        onSelect={() => add(one)}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "size-2.5 flex-none rounded-full",
+                            tagColour[tagTone(one)],
+                          )}
+                        />
+                        <span className="min-w-0 truncate">{one}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                )}
+              </CommandList>
+              {(problem ||
+                loading ||
+                (!offerNew && suggestions.length === 0)) && (
+                <p
+                  id={problemId}
+                  role={problem ? "alert" : "status"}
+                  className={cn(
+                    "flex items-center gap-2 border-t border-border px-3 py-2.5 text-[13px]",
+                    problem ? "text-destructive" : "text-muted-foreground",
+                  )}
+                >
+                  {problem ? (
+                    t(`problems.${problem}`, { max: maxTags })
+                  ) : loading ? (
+                    <>
+                      <Spinner aria-hidden="true" />
+                      {t("loading")}
+                    </>
+                  ) : (
+                    t(known === null && asked ? "unread" : "typeToAdd")
+                  )}
+                </p>
+              )}
+            </Command>
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <span className="text-xs text-muted-foreground">
+          {t("problems.full", { max: maxTags })}
+        </span>
+      )}
+    </div>
+  );
+}

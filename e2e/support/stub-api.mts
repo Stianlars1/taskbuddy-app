@@ -663,6 +663,35 @@ async function answer(
     return json(response, 200, searchHits(account, query.q, query.limit));
   }
 
+  // Like the API (TagV2Service): the tags on the user's own tasks, every
+  // status, by name ignoring case, with how many tasks have each.
+  if (request.method === "GET" && url.pathname === "/api/v2/tags") {
+    const account = caller(request);
+    if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
+    if (account.away) return void response.destroy();
+    const tasks = new Map<string, Set<number>>();
+    for (const board of account.boards) {
+      for (const cards of board.columns.values()) {
+        for (const card of cards) {
+          for (const { name } of card.tags) {
+            tasks.set(name, (tasks.get(name) ?? new Set()).add(card.id));
+          }
+        }
+      }
+    }
+    return json(
+      response,
+      200,
+      [...tasks]
+        .map(([name, ids]) => ({ name, taskCount: ids.size }))
+        .sort(
+          (a, b) =>
+            a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+            (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+        ),
+    );
+  }
+
   if (await answerChecklist(request, response)) return;
 
   const boardPath = /^\/api\/v2\/boards(?:\/(\d+))?$/.exec(request.url ?? "");
