@@ -17,8 +17,14 @@ import {
 } from "lucide-react";
 import type { EditorView } from "@tiptap/pm/view";
 import { useTranslations } from "next-intl";
-import { Toolbar } from "radix-ui";
-import { type ReactNode, useId, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,7 +69,7 @@ function Mark({
   onPress: () => void;
 }) {
   return (
-    <Toolbar.Button
+    <button
       type="button"
       aria-label={label}
       aria-pressed={pressed}
@@ -75,7 +81,7 @@ function Mark({
       onClick={onPress}
     >
       <Icon aria-hidden="true" className="size-4" />
-    </Toolbar.Button>
+    </button>
   );
 }
 
@@ -125,7 +131,7 @@ function LinkButton({ editor }: { editor: Editor }) {
       }}
     >
       <PopoverTrigger asChild>
-        <Toolbar.Button
+        <button
           type="button"
           aria-label={t("link")}
           aria-pressed={active}
@@ -134,7 +140,7 @@ function LinkButton({ editor }: { editor: Editor }) {
           data-text-tool="link"
         >
           <Link2 aria-hidden="true" className="size-4" />
-        </Toolbar.Button>
+        </button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -202,6 +208,33 @@ function LinkButton({ editor }: { editor: Editor }) {
   );
 }
 
+const Separator = () => (
+  <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
+);
+
+const buttonsOf = (toolbar: Element) => [
+  ...toolbar.querySelectorAll<HTMLButtonElement>("button"),
+];
+
+/**
+ * A toolbar is one stop for Tab; the arrows, Home and End move along it (the
+ * WAI-ARIA toolbar pattern).
+ */
+function moveAlong(event: React.KeyboardEvent<HTMLDivElement>) {
+  const buttons = buttonsOf(event.currentTarget);
+  const at = buttons.indexOf(event.target as HTMLButtonElement);
+  if (at < 0) return;
+  const to = {
+    ArrowRight: (at + 1) % buttons.length,
+    ArrowLeft: (at - 1 + buttons.length) % buttons.length,
+    Home: 0,
+    End: buttons.length - 1,
+  }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  buttons[to].focus();
+}
+
 function TextToolbar({
   editor,
   toolbar,
@@ -221,15 +254,31 @@ function TextToolbar({
     }),
   });
   const chain = () => editor.chain().focus();
+  // Tab stops at the first button until another has been in focus.
+  useEffect(() => {
+    if (!toolbar.current) return;
+    buttonsOf(toolbar.current).forEach((button, index) => {
+      button.tabIndex = index === 0 ? 0 : -1;
+    });
+  }, [toolbar]);
   const mod =
     typeof navigator !== "undefined" &&
     /Mac|iPhone|iPad/.test(navigator.userAgent)
       ? "⌘"
       : "Ctrl+";
   return (
-    <Toolbar.Root
+    <div
       ref={toolbar}
+      role="toolbar"
       aria-label={t("toolbar")}
+      aria-orientation="horizontal"
+      onKeyDown={moveAlong}
+      onFocus={(event) => {
+        // The button last in focus is the one Tab comes back to.
+        for (const button of buttonsOf(event.currentTarget)) {
+          button.tabIndex = button === (event.target as Element) ? 0 : -1;
+        }
+      }}
       className="flex flex-wrap items-center gap-0.5 rounded-t-lg border border-b-0 border-input bg-surface px-1 py-1"
     >
       <Mark
@@ -252,7 +301,7 @@ function TextToolbar({
         pressed={marks.heading}
         onPress={() => chain().toggleHeading({ level: 2 }).run()}
       />
-      <Toolbar.Separator className="mx-1 h-5 w-px bg-border" />
+      <Separator />
       <Mark
         icon={List}
         label={t("bulletList")}
@@ -265,9 +314,9 @@ function TextToolbar({
         pressed={marks.orderedList}
         onPress={() => chain().toggleOrderedList().run()}
       />
-      <Toolbar.Separator className="mx-1 h-5 w-px bg-border" />
+      <Separator />
       <LinkButton editor={editor} />
-    </Toolbar.Root>
+    </div>
   );
 }
 
@@ -311,9 +360,10 @@ export default function RichTextEditor({
       handleKeyDown: (view: EditorView, event: KeyboardEvent) => {
         // To the toolbar, as in other editors.
         if (event.altKey && event.key === "F10") {
-          toolbar.current
-            ?.querySelector<HTMLElement>("[tabindex='0'], button")
-            ?.focus();
+          const buttons = toolbar.current ? buttonsOf(toolbar.current) : [];
+          (
+            buttons.find(({ tabIndex }) => tabIndex === 0) ?? buttons[0]
+          )?.focus();
           return true;
         }
         // Save from the text, as Enter does from the title.
