@@ -50,6 +50,11 @@ type UnsavedChanges = {
   setDirty: (dirty: boolean) => void;
   /** Closes the panel without asking: the form's Cancel. */
   discardAndClose: () => void;
+  /**
+   * Closes the panel without asking, and calls `afterClose` once it is closed,
+   * in place of giving the focus back to the card (a task just deleted).
+   */
+  closeThen: (afterClose: () => void, taskId: number) => void;
 };
 
 const UnsavedContext = createContext<UnsavedChanges | null>(null);
@@ -75,6 +80,19 @@ export function useUnsavedChanges(dirty: boolean): {
   }, [setDirty, dirty]);
   useEffect(() => () => setDirty(false), [setDirty]);
   return { discardAndClose };
+}
+
+/**
+ * For what in the panel closes it on its own (Delete): closes the panel of
+ * `taskId`, then runs `afterClose` in place of giving the card the focus.
+ */
+export function useClosePanel(): (
+  afterClose: () => void,
+  taskId: number,
+) => void {
+  const unsaved = useContext(UnsavedContext);
+  if (!unsaved) throw new Error("useClosePanel needs a <TaskPanel>.");
+  return unsaved.closeThen;
 }
 
 /** For the board's cards, which open the panel. */
@@ -295,7 +313,14 @@ export function TaskPanel({
   const discardRef = useRef(discard);
   const closeRef = useRef(close);
   const requestOpenRef = useRef(requestOpen);
+  const openRef = useRef(open);
+  const shownRef = useRef(shown);
   useEffect(() => {
+    // Opened again: nothing from an earlier close is run at the next one,
+    // also when it opens before the last close has ended.
+    if (open && !openRef.current) afterClose.current = null;
+    openRef.current = open;
+    shownRef.current = shown;
     discardRef.current = discard;
     closeRef.current = close;
     requestOpenRef.current = requestOpen;
@@ -305,8 +330,25 @@ export function TaskPanel({
     [],
   );
   const content = useRef<HTMLDivElement>(null);
+  // What to do once the panel has closed, instead of focusing the card.
+  const afterClose = useRef<(() => void) | null>(null);
   const unsaved = useMemo(
-    () => ({ setDirty, discardAndClose: () => discardRef.current() }),
+    () => ({
+      setDirty,
+      discardAndClose: () => discardRef.current(),
+      closeThen: (then: () => void, taskId: number) => {
+        if (openRef.current) {
+          // Another task's panel, opened meanwhile: left as it is.
+          if (shownRef.current !== String(taskId)) return then();
+          afterClose.current = then;
+          return discardRef.current();
+        }
+        // Still closing (Escape while the delete was on its way): its close
+        // gives the focus. Closed: at once, and nothing is kept for later.
+        if (content.current) afterClose.current = then;
+        else then();
+      },
+    }),
     [],
   );
 
@@ -324,11 +366,27 @@ export function TaskPanel({
             tabIndex={-1}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
+              // Nothing from an earlier close is run at the next one.
+              afterClose.current = null;
               (event.currentTarget as HTMLElement | null)?.focus();
             }}
+            onEscapeKeyDown={(event) => {
+              // A field that takes Escape itself (an item being renamed or
+              // moved) keeps it: the panel stays open.
+              const target = event.target;
+              if (
+                target instanceof Element &&
+                target.closest("[data-own-escape]")
+              ) {
+                event.preventDefault();
+              }
+            }}
             onCloseAutoFocus={(event) => {
-              // Back to the card the task was opened from, when it is there.
               event.preventDefault();
+              const then = afterClose.current;
+              afterClose.current = null;
+              if (then) return then();
+              // Back to the card the task was opened from, when it is there.
               const card = document.querySelector(
                 `[data-card-id="${CSS.escape(cardTask ?? "")}"]`,
               );

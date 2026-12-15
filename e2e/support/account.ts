@@ -142,3 +142,25 @@ export type StubBoardAnswer = {
   version: number;
   columns: { cards: { id: number; title: string }[] }[];
 };
+
+/**
+ * The checklist writes the stub API got for the account, oldest first. With
+ * `max` a checklist takes that many items (CHECKLIST_FULL past it), with
+ * `failing` that many of the next writes fail (500), and with `late` each
+ * write takes that many milliseconds.
+ */
+export async function checklistInStub(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  change: { max?: number; failing?: number; late?: number } = {},
+): Promise<{ method: string; itemId: number | null; body: unknown }[]> {
+  const response = await request.post(`${stubURL}/stub/checklist`, {
+    data: { email, ...change },
+  });
+  expect(response.status()).toBe(200);
+  return (
+    (await response.json()) as {
+      writes: { method: string; itemId: number | null; body: unknown }[];
+    }
+  ).writes;
+}

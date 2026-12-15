@@ -123,9 +123,13 @@ test("a task made through the API opens in the panel with what it holds", async 
   expect(
     await page.evaluate(() => (window as { __xss?: number }).__xss),
   ).toBeUndefined();
-  await expect(
-    dialog.locator("section", { hasText: "Checklist" }).locator("li"),
-  ).toHaveText(["ManusNot done"]);
+  // The item is a checkbox named by its text (APP-3), not ticked.
+  const box = dialog
+    .locator("section", { hasText: "Checklist" })
+    .getByRole("checkbox");
+  await expect(box).toHaveCount(1);
+  await expect(box).toHaveAccessibleName("Manus");
+  await expect(box).not.toBeChecked();
   await expect(
     dialog.locator("section", { hasText: "Attachments" }).locator("li"),
   ).toHaveText([/^PDFmanus\.pdf\d+ byte$/]);

@@ -1,14 +1,12 @@
 "use client";
 
 import {
-  Check,
   CircleAlert,
   CircleDot,
   FileIcon,
   FileWarning,
   ImageIcon,
   ImageOff,
-  ListChecks,
   Paperclip,
   Tag,
 } from "lucide-react";
@@ -23,9 +21,9 @@ import { cn } from "@/lib/utils";
 import { TaskPanelHead, TaskPanelTitle } from "./task-panel";
 
 // The parts of the task panel that stay read only, and the panel's states when
-// there is no task to show. The editable fields are in task-editor.tsx; the
-// sections here are replaced one at a time as they become editable (the
-// checklist, the text).
+// there is no task to show. The editable fields are in task-editor.tsx, the
+// checklist in task-checklist.tsx; the sections here are replaced one at a
+// time as they become editable (the text).
 
 const statusChip: Record<StatusTone, string> = {
   created: "bg-st-created-bg text-st-created-fg",
@@ -110,7 +108,7 @@ export const Muted = ({ children }: { children: ReactNode }) => (
   <span className="font-normal text-muted-foreground">{children}</span>
 );
 
-function Section({
+export function Section({
   icon: Icon,
   heading,
   end,
@@ -171,71 +169,6 @@ export function Description({ task }: { task: TaskView }) {
           <ImageOff aria-hidden="true" className="mt-px size-3.5 flex-none" />
           {t("imagesRemoved", { count: task.text.removedImages })}
         </p>
-      )}
-    </Section>
-  );
-}
-
-export function Checklist({ checklist }: { checklist: TaskView["checklist"] }) {
-  const t = useTranslations("TaskPanel.checklist");
-  const { done, total, items } = checklist;
-  return (
-    <Section
-      icon={ListChecks}
-      heading={t("heading")}
-      end={
-        total > 0 && (
-          <>
-            <span aria-hidden="true">{t("count", { done, total })}</span>
-            <span className="sr-only">{t("progress", { done, total })}</span>
-          </>
-        )
-      }
-    >
-      {total > 0 ? (
-        <>
-          <div
-            aria-hidden="true"
-            className="h-1.5 overflow-hidden rounded-full bg-muted"
-          >
-            <i
-              className="block h-full rounded-full bg-primary"
-              style={{ width: `${(done / total) * 100}%` }}
-            />
-          </div>
-          <ul className="flex flex-col">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex min-h-9 items-center gap-2.5 text-sm max-md:min-h-11"
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "flex size-[18px] flex-none items-center justify-center rounded-[5px] border-[1.5px] border-input",
-                    item.done &&
-                      "border-primary bg-primary text-primary-foreground",
-                  )}
-                >
-                  {item.done && <Check className="size-3" strokeWidth={3} />}
-                </span>
-                <span
-                  className={cn(
-                    "min-w-0 wrap-anywhere",
-                    item.done && "text-muted-foreground line-through",
-                  )}
-                >
-                  {item.text}
-                </span>
-                <span className="sr-only">
-                  {item.done ? t("done") : t("notDone")}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("empty")}</p>
       )}
     </Section>
   );

@@ -46,21 +46,23 @@ import type { StatusCode, StatusTone, TaskView } from "@/lib/task/view";
 import { cn } from "@/lib/utils";
 import { type SaveTaskResult, saveTaskAction } from "@/server/tasks/actions";
 
+import { TaskChecklist } from "./task-checklist";
 import {
   Attachments,
   bodyClass,
-  Checklist,
   Description,
   Muted,
   Prop,
   StatusChip,
 } from "./task-details";
 import { TaskPanelHead, TaskPanelTitle, useUnsavedChanges } from "./task-panel";
+import { DeleteTaskButton } from "./task-trash";
 
 // The task in the panel, with its title, status, priority, due date and
 // assignee editable. Nothing is written until Save: then only the fields that
-// changed go to the API, and the status as a move on the board. Tags, the
-// text and the checklist stay read only here (their own pieces of work).
+// changed go to the API, and the status as a move on the board. The checklist
+// and Delete are written at once (task-checklist.tsx, task-trash.tsx). Tags
+// and the text stay read only here (their own pieces of work).
 
 /** The signed-in user: today the one person a task can be assigned to. */
 export type Me = { id: number; initials: string; name: string };
@@ -77,6 +79,8 @@ const messageOf = {
   statusChanged: "errors.statusChanged",
   statusFailed: "errors.statusFailed",
   statusOnlyChanged: "errors.statusOnlyChanged",
+  deleteChanged: "errors.deleteChanged",
+  deleteFailed: "errors.deleteFailed",
   titleInvalid: "titleInvalid",
 } as const;
 
@@ -564,6 +568,23 @@ export function TaskEditor({
         <span className="md:hidden">
           <StatusChip status={task.status} />
         </span>
+        {task.status?.code !== "DELETED" && (
+          <DeleteTaskButton
+            task={task}
+            boardId={boardId}
+            lane={task.status ? statusName : null}
+            locale={locale}
+            onProblem={(problem) =>
+              setMessage(
+                problem === "notFound"
+                  ? "notFound"
+                  : problem === "changed"
+                    ? "deleteChanged"
+                    : "deleteFailed",
+              )
+            }
+          />
+        )}
       </TaskPanelHead>
       <div className={bodyClass}>
         {/* The panel's name, as saved: the field below is what is edited. */}
@@ -624,7 +645,11 @@ export function TaskEditor({
           </Prop>
         </dl>
         <Description task={task} />
-        <Checklist checklist={task.checklist} />
+        <TaskChecklist
+          taskId={task.id}
+          checklist={task.checklist}
+          locale={locale}
+        />
         <Attachments files={task.attachments} />
       </div>
       <div className="flex flex-none flex-col gap-2 border-t border-border bg-surface px-5 py-3 max-md:px-4 max-md:pb-6">
