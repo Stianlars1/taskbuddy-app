@@ -7,6 +7,7 @@ import { BoardIcon } from "@/components/board/board-icon";
 import { BoardLanes } from "@/components/board/board-lanes";
 import { TaskPanel, TaskPanelLoading } from "@/components/task/task-panel";
 import { TaskPanelContents } from "@/components/task/task-panel-contents";
+import { TaskTrash } from "@/components/task/task-trash";
 import { Skeleton } from "@/components/ui/skeleton";
 import { boardFacts } from "@/lib/board/columns";
 import { boardTimeZone } from "@/lib/board/time-zone";
@@ -84,29 +85,32 @@ async function Board({
       <NextIntlClientProvider
         messages={{ Board: messages.Board, TaskPanel: messages.TaskPanel }}
       >
-        <TaskPanel
-          task={task}
-          contents={
-            task !== null && (
-              <Suspense
-                fallback={<TaskPanelLoading label={tPanel("loading")} />}
-              >
-                <TaskPanelContents
-                  value={task}
-                  board={board}
-                  today={today}
-                  locale={locale}
-                />
-              </Suspense>
-            )
-          }
-        >
-          <BoardLanes
-            boardId={boardId}
-            version={board.version}
-            lanes={laneViews(board, today, locale)}
-          />
-        </TaskPanel>
+        {/* Delete in the panel, and its Undo, which stays after the panel closes. */}
+        <TaskTrash locale={locale}>
+          <TaskPanel
+            task={task}
+            contents={
+              task !== null && (
+                <Suspense
+                  fallback={<TaskPanelLoading label={tPanel("loading")} />}
+                >
+                  <TaskPanelContents
+                    value={task}
+                    board={board}
+                    today={today}
+                    locale={locale}
+                  />
+                </Suspense>
+              )
+            }
+          >
+            <BoardLanes
+              boardId={boardId}
+              version={board.version}
+              lanes={laneViews(board, today, locale)}
+            />
+          </TaskPanel>
+        </TaskTrash>
       </NextIntlClientProvider>
     </>
   );

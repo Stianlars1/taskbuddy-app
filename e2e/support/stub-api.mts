@@ -437,6 +437,186 @@ const patchFields = [
   "tags",
 ];
 
+// The checklist of a task (ChecklistV2Controller), with knobs of its own for
+// the tests, kept apart from the account's: `POST /stub/checklist`.
+
+/** The largest body the API reads on these routes (V2JsonBody). */
+const checklistMaxBytes = 16 * 1024;
+
+type ChecklistKnobs = {
+  /** The most items a checklist takes (the API's is 100): CHECKLIST_FULL. */
+  max: number;
+  /** How many of the next checklist writes fail with 500. */
+  failing: number;
+  /** How many milliseconds a checklist write takes. */
+  late: number;
+  /** The writes, as sent, oldest first. */
+  writes: { method: string; itemId: number | null; body: unknown }[];
+};
+
+const checklistKnobs = new Map<Account, ChecklistKnobs>();
+function knobsOf(account: Account): ChecklistKnobs {
+  let knobs = checklistKnobs.get(account);
+  if (!knobs) {
+    knobs = { max: 100, failing: 0, late: 0, writes: [] };
+    checklistKnobs.set(account, knobs);
+  }
+  return knobs;
+}
+
+/** True when it answered: a checklist route, or the stub's own. */
+async function answerChecklist(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<boolean> {
+  // Not in the API: { email, max?, failing?, late? }, answering the writes.
+  if (`${request.method} ${request.url}` === "POST /stub/checklist") {
+    const body = await readBody(request);
+    const account = accounts.get(String(body.email));
+    if (!account) return (refuse(response), true);
+    const knobs = knobsOf(account);
+    if (typeof body.max === "number") knobs.max = body.max;
+    if (typeof body.failing === "number") knobs.failing = body.failing;
+    if (typeof body.late === "number") knobs.late = body.late;
+    json(response, 200, { writes: knobs.writes });
+    return true;
+  }
+
+  const path =
+    /^\/api\/v2\/tasks\/(\d+)\/checklist(?:\/(\d+)(\/position)?)?$/.exec(
+      request.url ?? "",
+    );
+  if (!path) return false;
+  const [, taskPart, itemPart, position] = path;
+  const route =
+    request.method === "GET" && !itemPart
+      ? "list"
+      : request.method === "POST" && !itemPart
+        ? "add"
+        : request.method === "PATCH" && itemPart && !position
+          ? "patch"
+          : request.method === "PUT" && position
+            ? "move"
+            : request.method === "DELETE" && itemPart && !position
+              ? "delete"
+              : null;
+  if (!route) return (fail(response, 405, "METHOD_NOT_ALLOWED"), true);
+  const account = caller(request);
+  if (account === "unauthorized") {
+    return (fail(response, 401, "UNAUTHORIZED"), true);
+  }
+  if (account.away) return (response.destroy(), true);
+  const knobs = knobsOf(account);
+
+  // The body is read first, as the API's controller does: a body it does not
+  // take is a 400 whosever the task is.
+  let body: Record<string, unknown> = {};
+  if (route === "add" || route === "patch" || route === "move") {
+    const text = await readText(request);
+    if (Buffer.byteLength(text) > checklistMaxBytes) {
+      return (fail(response, 413, "PAYLOAD_TOO_LARGE"), true);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    body = parsed as Record<string, unknown>;
+    const fields = {
+      add: ["text", "index"],
+      patch: ["text", "done"],
+      move: ["index"],
+    }[route];
+    const has = (field: string) => Object.hasOwn(body, field);
+    const isInt = (value: unknown) =>
+      typeof value === "number" && Number.isInteger(value);
+    const valid =
+      Object.keys(body).every((field) => fields.includes(field)) &&
+      (route !== "add" || textLine(body.text, 500) !== null) &&
+      (route !== "patch" ||
+        !has("text") ||
+        textLine(body.text, 500) !== null) &&
+      (route !== "patch" || !has("done") || typeof body.done === "boolean") &&
+      (route !== "add" || !has("index") || isInt(body.index)) &&
+      (route !== "move" || isInt(body.index));
+    if (!valid) return (fail(response, 400, "VALIDATION_FAILED"), true);
+  }
+
+  const card = account.boards
+    .flatMap((board) => [...board.columns.values()].flat())
+    .find(({ id }) => id === Number(taskPart));
+  if (!card) return (fail(response, 404, "NOT_FOUND"), true);
+  const items = card.checklistItems;
+  const itemAt = items.findIndex(({ id }) => id === Number(itemPart));
+  const answer = (status: number) => {
+    // The board's card counts its checklist too.
+    card.checklist = {
+      done: items.filter(({ done }) => done).length,
+      total: items.length,
+    };
+    json(response, status, {
+      taskId: card.id,
+      ...card.checklist,
+      items,
+    });
+    return true;
+  };
+  if (route === "list") return answer(200);
+
+  knobs.writes.push({
+    method: request.method ?? "",
+    itemId: itemPart ? Number(itemPart) : null,
+    body: route === "delete" ? null : body,
+  });
+  await new Promise((resolve) => setTimeout(resolve, knobs.late));
+  if (knobs.failing > 0) {
+    knobs.failing -= 1;
+    return (fail(response, 500, "INTERNAL_ERROR"), true);
+  }
+
+  if (route === "add") {
+    if (items.length >= knobs.max) {
+      return (fail(response, 409, "CHECKLIST_FULL"), true);
+    }
+    const index = (body.index as number | undefined) ?? items.length;
+    if (index < 0 || index > items.length) {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    items.splice(index, 0, {
+      id: nextId(),
+      text: textLine(body.text, 500)!,
+      done: false,
+    });
+    return answer(201);
+  }
+  if (itemAt < 0) return (fail(response, 404, "NOT_FOUND"), true);
+  if (route === "patch") {
+    const item = items[itemAt];
+    if (Object.hasOwn(body, "text")) item.text = textLine(body.text, 500)!;
+    if (Object.hasOwn(body, "done")) item.done = body.done as boolean;
+    return answer(200);
+  }
+  if (route === "move") {
+    const index = body.index as number;
+    if (index < 0 || index > items.length - 1) {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    const [item] = items.splice(itemAt, 1);
+    items.splice(index, 0, item);
+    return answer(200);
+  }
+  items.splice(itemAt, 1);
+  return answer(200);
+}
+
 async function answer(
   request: IncomingMessage,
   response: ServerResponse,
@@ -482,6 +662,8 @@ async function answer(
     }
     return json(response, 200, searchHits(account, query.q, query.limit));
   }
+
+  if (await answerChecklist(request, response)) return;
 
   const boardPath = /^\/api\/v2\/boards(?:\/(\d+))?$/.exec(request.url ?? "");
   if (request.method === "GET" && boardPath) {

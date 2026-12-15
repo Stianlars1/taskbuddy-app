@@ -134,9 +134,46 @@
       "heading": "Sjekkliste",
       "count": "{done} av {total}",
       "progress": "{done} av {total} ferdig",
-      "done": "Ferdig",
-      "notDone": "Ikke ferdig",
-      "empty": "Ingen punkter i sjekklisten."
+      "empty": "Ingen punkter i sjekklisten.",
+      "add": "Legg til et punkt",
+      "addLabel": "Nytt punkt i sjekklisten",
+      "addHint": "Enter legger til punktet. Hver endring lagres med en gang.",
+      "full": "Sjekklisten er full: {max} punkter. Slett ett for å legge til et nytt.",
+      "rename": "Gi nytt navn til {item}",
+      "renameLabel": "Ny tekst for {item}",
+      "delete": "Slett {item}",
+      "move": "Flytt {item}",
+      "errors": {
+        "invalid": "Skriv et punkt på 1 til 500 tegn, på én linje.",
+        "full": "Sjekklisten er full: 100 punkter. Slett ett for å legge til et nytt.",
+        "rejected": "Endringen ble ikke godtatt. Sjekklisten viser det som er lagret.",
+        "notFound": "Oppgaven eller punktet finnes ikke lenger.",
+        "failed": "Endringen kunne ikke lagres. Prøv igjen."
+      },
+      "drag": {
+        "roleDescription": "flyttbart punkt",
+        "instructions": "For å flytte et punkt, trykk mellomrom på håndtaket. Bruk pil opp og pil ned for å flytte det. Trykk mellomrom eller enter igjen for å slippe det, eller escape for å avbryte.",
+        "picked": "{item} er plukket opp. Det er punkt {place} av {count}.",
+        "over": "{item} er nå punkt {place} av {count}.",
+        "dropped": "{item} ble sluppet som punkt {place} av {count}.",
+        "cancelled": "Flyttingen av {item} ble avbrutt. Punktet er tilbake der det var."
+      }
+    },
+    "delete": {
+      "button": "Slett oppgaven",
+      "deleting": "Flytter oppgaven til Slettet …",
+      "deleted": "«{title}» ble flyttet til Slettet.",
+      "undo": "Angre",
+      "undoing": "Flytter den tilbake …",
+      "dismiss": "Lukk meldingen",
+      "restored": "«{title}» er tilbake i {lane}.",
+      "restoredHere": "«{title}» er tilbake.",
+      "errors": {
+        "undoChanged": "Tavla ble endret et annet sted, så oppgaven ble ikke flyttet tilbake. Prøv Angre igjen.",
+        "undoFailed": "Oppgaven kunne ikke flyttes tilbake. Prøv Angre igjen.",
+        "undoMoved": "Oppgaven ble flyttet ut av Slettet et annet sted, og blir der den er.",
+        "undoNotFound": "Oppgaven er ikke lenger på denne tavla."
+      }
     },
     "attachments": {
       "heading": "Vedlegg",
@@ -170,7 +207,9 @@
         "failed": "Oppgaven kunne ikke lagres. Prøv igjen.",
         "statusChanged": "De andre endringene er lagret, men ikke statusen: tavla ble endret et annet sted. Prøv igjen.",
         "statusFailed": "De andre endringene er lagret. Statusen kunne ikke endres; prøv igjen.",
-        "statusOnlyChanged": "Statusen ble ikke lagret: tavla ble endret et annet sted. Prøv igjen."
+        "statusOnlyChanged": "Statusen ble ikke lagret: tavla ble endret et annet sted. Prøv igjen.",
+        "deleteChanged": "Tavla ble endret et annet sted. Ingenting ble slettet; prøv igjen.",
+        "deleteFailed": "Oppgaven kunne ikke slettes. Prøv igjen."
       },
       "discard": {
         "title": "Forkaste endringene?",

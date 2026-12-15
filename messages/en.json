@@ -134,9 +134,46 @@
       "heading": "Checklist",
       "count": "{done} of {total}",
       "progress": "{done} of {total} done",
-      "done": "Done",
-      "notDone": "Not done",
-      "empty": "No checklist items."
+      "empty": "No checklist items.",
+      "add": "Add an item",
+      "addLabel": "New checklist item",
+      "addHint": "Enter adds the item. Each change is saved at once.",
+      "full": "The checklist is full: {max} items. Delete one to add another.",
+      "rename": "Rename {item}",
+      "renameLabel": "New text for {item}",
+      "delete": "Delete {item}",
+      "move": "Move {item}",
+      "errors": {
+        "invalid": "Write an item of 1 to 500 characters, on one line.",
+        "full": "The checklist is full: 100 items. Delete one to add another.",
+        "rejected": "The change was not accepted. The checklist shows what is saved.",
+        "notFound": "The task or the item no longer exists.",
+        "failed": "The change could not be saved. Try again."
+      },
+      "drag": {
+        "roleDescription": "movable item",
+        "instructions": "To move an item, press space on its handle. Use the up and down arrow keys to move it. Press space or enter again to drop it, or escape to cancel.",
+        "picked": "Picked up {item}. It is item {place} of {count}.",
+        "over": "{item} is now item {place} of {count}.",
+        "dropped": "{item} was dropped as item {place} of {count}.",
+        "cancelled": "Moving {item} was cancelled. It is back where it was."
+      }
+    },
+    "delete": {
+      "button": "Delete task",
+      "deleting": "Moving the task to Deleted …",
+      "deleted": "“{title}” was moved to Deleted.",
+      "undo": "Undo",
+      "undoing": "Moving it back …",
+      "dismiss": "Close the message",
+      "restored": "“{title}” is back in {lane}.",
+      "restoredHere": "“{title}” is back.",
+      "errors": {
+        "undoChanged": "The board was changed somewhere else, so the task was not moved back. Try Undo again.",
+        "undoFailed": "The task could not be moved back. Try Undo again.",
+        "undoMoved": "The task was moved out of Deleted somewhere else, and stays where it is.",
+        "undoNotFound": "The task is no longer on this board."
+      }
     },
     "attachments": {
       "heading": "Attachments",
@@ -170,7 +207,9 @@
         "failed": "The task could not be saved. Try again.",
         "statusChanged": "The other changes are saved. The status is not: the board was changed somewhere else. Try again.",
         "statusFailed": "The other changes are saved. The status could not be changed; try again.",
-        "statusOnlyChanged": "The status is not saved: the board was changed somewhere else. Try again."
+        "statusOnlyChanged": "The status is not saved: the board was changed somewhere else. Try again.",
+        "deleteChanged": "The board was changed somewhere else. Nothing was deleted; try again.",
+        "deleteFailed": "The task could not be deleted. Try again."
       },
       "discard": {
         "title": "Discard your changes?",
