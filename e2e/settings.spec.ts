@@ -108,6 +108,29 @@ test.describe("Settings", () => {
     ).toBeVisible();
   });
 
+  test("on a phone, the menu's link closes the sidebar's sheet", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, await existingAccount(page.request));
+    const sheet = page.getByRole("dialog", { name: "Menu" });
+    await expect(async () => {
+      if ((await sheet.count()) === 0) {
+        await page.getByRole("button", { name: "Toggle sidebar" }).click();
+      }
+      await expect(sheet).toHaveAttribute("data-state", "open", {
+        timeout: 1000,
+      });
+    }).toPass();
+    const menu = await openUserMenu(page);
+    await menu.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(page).toHaveURL("/en/settings");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   test("the theme is the user menu's, chosen with the keyboard too", async ({
     page,
   }) => {
@@ -227,6 +250,81 @@ test.describe("The time zone in Settings", () => {
     await page.reload();
     await expectToday(page, "Pago Pago");
   });
+
+  test("the keyboard keeps its place while a choice is saved", async ({
+    page,
+  }) => {
+    const { account } = await accountWithBoard(page);
+    await signIn(page, account);
+    await page.goto("/en/settings#time-zone");
+    const zones = page.getByRole("radiogroup", { name: "Time zone" });
+    const choose = zones.getByRole("radio", { name: /^Choose/ });
+    await expect(
+      zones.getByRole("radio", { name: /^Automatic/ }),
+    ).toBeChecked();
+
+    // An arrow chooses, and the focus stays on the radio after the save. A
+    // key pressed before the section has hydrated does nothing: again.
+    await expect(async () => {
+      await zones.getByRole("radio", { name: /^Automatic/ }).focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(choose).toBeChecked({ timeout: 1000 });
+    }).toPass();
+    // "Choose" starts from the zone in use: the browser's.
+    await expect(
+      page.getByText("Saved. Your days are now counted in Pago Pago time."),
+    ).toBeVisible();
+    await expect(choose).toBeChecked();
+    await expect(choose).toBeFocused();
+
+    // The list, with the keyboard: the focus comes back to its button.
+    const picker = page.getByRole("combobox", { name: /^Time zone/ });
+    await page.keyboard.press("Tab");
+    await expect(picker).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("kiritimati");
+    await expect(
+      page.getByRole("option", { name: /Kiritimati/ }),
+    ).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText("Saved. Your days are now counted in Kiritimati time."),
+    ).toBeVisible();
+    await expect(picker).toContainText("Kiritimati");
+    await expect(picker).toBeFocused();
+  });
+
+  test("Automatic goes back to the browser's zone though the API does not know it", async ({
+    page,
+  }) => {
+    const { account } = await accountWithBoard(page);
+    await zoneInStub(page.request, account, {
+      picked: kiritimati,
+      unknown: [pagoPago],
+    });
+    await signIn(page, account);
+    await page.goto("/en/settings#time-zone");
+    await page
+      .getByRole("region", { name: "Travelling?" })
+      .getByRole("button", { name: "Keep Kiritimati" })
+      .click();
+    const zones = page.getByRole("radiogroup", { name: "Time zone" });
+    const saved = page.getByText(
+      "Saved. Your days are now counted in Pago Pago time.",
+    );
+    // A click before the section has hydrated does nothing: again.
+    await expect(async () => {
+      await zones.getByRole("radio", { name: /^Automatic/ }).click();
+      await expect(saved).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await expect(
+      zones.getByRole("radio", { name: /^Automatic/ }),
+    ).toBeChecked();
+    await page.getByRole("link", { name: "Zones", exact: true }).click();
+    await expectToday(page, "Pago Pago");
+    await page.reload();
+    await expectToday(page, "Pago Pago");
+  });
 });
 
 test.describe("The travel notice", () => {
@@ -253,6 +351,8 @@ test.describe("The travel notice", () => {
 
     await notice.getByRole("button", { name: "Keep Kiritimati" }).click();
     await expect(notice).toHaveCount(0);
+    // The focus was in the notice: it goes to the page, not the body.
+    await expect(page.getByRole("main")).toBeFocused();
     await expectToday(page, "Kiritimati");
     // The report answers again after the reload: still not asked.
     const reported = page.waitForResponse(
@@ -272,6 +372,7 @@ test.describe("The travel notice", () => {
     const documents = countDocuments(page);
     await notice.getByRole("button", { name: "Switch to Pago Pago" }).click();
     await expect(notice).toHaveCount(0);
+    await expect(page.getByRole("main")).toBeFocused();
     await expectToday(page, "Pago Pago");
     await page.waitForLoadState("networkidle");
     expect(documents).toEqual([]);
