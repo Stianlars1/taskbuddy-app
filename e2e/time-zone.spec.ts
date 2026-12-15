@@ -172,7 +172,15 @@ test.describe("The browser's report", () => {
     await page.reload();
     await reported;
     await expectDayOf(page, kiritimati);
+    await page.waitForLoadState("networkidle");
     const { reports } = await zoneInStub(page.request, account);
+    // Every report the page sends from here on.
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/en/time-zone") {
+        sent.push(request.method());
+      }
+    });
     // Into the panel and out, and to the home page and back, in the app.
     await card(page, "Due now").click();
     await expect(page).toHaveURL(/\?task=/);
@@ -183,6 +191,8 @@ test.describe("The browser's report", () => {
     await page.getByRole("link", { name: "Zones", exact: true }).click();
     await expect(page).toHaveURL(`/en/boards/${board.id}`);
     await expectDayOf(page, kiritimati);
+    await page.waitForLoadState("networkidle");
+    expect(sent).toEqual([]);
     expect((await zoneInStub(page.request, account)).reports).toHaveLength(
       reports.length,
     );
@@ -197,11 +207,17 @@ test.describe("The browser's report", () => {
     page,
     context,
   }) => {
-    const { board } = await openBoard(page, kiritimati);
+    const { account, board } = await openBoard(page, kiritimati);
     await expectDayOf(page, kiritimati);
-    // As for a session from before the app knew zones: no zone cookies.
-    await context.clearCookies({ name: "tb_zone_browser" });
-    await context.clearCookies({ name: "tb_zone" });
+    // As for a session from before the app knew zones: no zone cookies, and
+    // the API's zone another day than the browser's. A render without the
+    // browser's zone shows Pago Pago's day; only the second load is right.
+    // (The saved zone is `__Host-tb_zone` in the production build.)
+    await context.clearCookies({ name: /^(__Host-)?tb_zone(_browser)?$/ });
+    expect(
+      (await context.cookies()).filter(({ name }) => name.includes("tb_zone")),
+    ).toEqual([]);
+    await zoneInStub(page.request, account, { browser: pagoPago });
     const documents: string[] = [];
     page.on("request", (request) => {
       if (request.resourceType() === "document") documents.push(request.url());
