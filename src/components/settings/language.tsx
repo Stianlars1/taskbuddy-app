@@ -8,6 +8,7 @@ import { hasLocale } from "next-intl";
 import { routing, type Locale } from "@/i18n/routing";
 
 import { RadioDot } from "./appearance";
+import { ChoiceGroup } from "./choice";
 
 /** Each language under its own name, as the design writes it. */
 const names: Record<Locale, string> = {
@@ -38,7 +39,7 @@ export function Language({
   const router = useRouter();
 
   return (
-    <RadioGroup.Root
+    <ChoiceGroup
       aria-labelledby={label}
       value={locale}
       onValueChange={(value) => {
@@ -63,6 +64,6 @@ export function Language({
           </span>
         </RadioGroup.Item>
       ))}
-    </RadioGroup.Root>
+    </ChoiceGroup>
   );
 }

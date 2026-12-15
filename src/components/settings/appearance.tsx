@@ -7,6 +7,8 @@ import { useSyncExternalStore } from "react";
 import { isTheme, type Theme, themes } from "@/components/theme/themes";
 import { cn } from "@/lib/utils";
 
+import { ChoiceGroup } from "./choice";
+
 // A small picture of each theme: the sidebar, then two lanes. The app's own
 // neutral surfaces, light and dark (no blue surface: 2026-12-08).
 const previews: Record<Theme, { back: string; parts: string[] }> = {
@@ -42,7 +44,7 @@ export function Appearance({
   const selected = hydrated && isTheme(theme) ? theme : "";
 
   return (
-    <RadioGroup.Root
+    <ChoiceGroup
       aria-labelledby={label}
       value={selected}
       onValueChange={(value) => {
@@ -85,7 +87,7 @@ export function Appearance({
           </RadioGroup.Item>
         );
       })}
-    </RadioGroup.Root>
+    </ChoiceGroup>
   );
 }
 

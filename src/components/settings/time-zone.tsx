@@ -36,6 +36,7 @@ import type { ZoneMode } from "@/lib/zone/zone";
 import { chooseZoneAction } from "@/server/zone/choose-action";
 
 import { RadioDot } from "./appearance";
+import { ChoiceGroup } from "./choice";
 
 const noSubscribe = () => () => {};
 
@@ -97,7 +98,7 @@ export function TimeZoneSetting({
 
   return (
     <div className="flex flex-col">
-      <RadioGroup.Root
+      <ChoiceGroup
         aria-labelledby={label}
         value={current?.mode ?? ""}
         disabled={pending}
@@ -122,7 +123,7 @@ export function TimeZoneSetting({
           }
         />
         <ModeItem value="MANUAL" title={t("manual")} hint={t("manualHint")} />
-      </RadioGroup.Root>
+      </ChoiceGroup>
 
       {current?.mode === "MANUAL" && (
         <div className="mt-4">
