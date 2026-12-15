@@ -195,12 +195,41 @@ describe("editorStartOf", () => {
     ]);
   });
 
-  it("gives no start for a plain description longer than the API takes", () => {
+  it("counts code points, not UTF-16 units", () => {
     const fits = "😀".repeat(maxTextLength);
     expect(isLongerThanText(fits)).toBe(false);
     expect(isLongerThanText(`${fits}x`)).toBe(true);
+  });
+
+  it("gives no start when the text it would save is longer than the API takes", () => {
+    // The start is what is saved: "<p>" and "</p>" around the line.
+    const fits = "😀".repeat(maxTextLength - 7);
     expect(editorStartOf({ description: fits, text: null })).not.toBeNull();
     expect(editorStartOf({ description: `${fits}x`, text: null })).toBeNull();
+    // Short to type, long to save: a tab is four no-break spaces (&nbsp;),
+    // a line is a paragraph, a "<" is "&lt;".
+    expect(
+      editorStartOf({ description: "\tx\n".repeat(30_000), text: null }),
+    ).toBeNull();
+    expect(
+      editorStartOf({ description: "x\n".repeat(20_000), text: null }),
+    ).toBeNull();
+    expect(
+      editorStartOf({ description: "<".repeat(30_000), text: null }),
+    ).toBeNull();
+    // The plain description and the text together.
+    const half = "x".repeat(maxTextLength / 2);
+    expect(
+      editorStartOf({
+        description: half,
+        text: {
+          kind: "html",
+          html: `<p>${half}</p>`,
+          hasText: true,
+          removedImages: 0,
+        },
+      }),
+    ).toBeNull();
   });
 
   it("starts empty when there is no text", () => {

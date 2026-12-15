@@ -29,13 +29,14 @@ const plainLine = (line: string) =>
   escapeText(line).replace(/[ \t]+/g, (run, at: number) =>
     run === " " && at > 0
       ? run
-      : run.replaceAll("\t", "    ").replaceAll(" ", "\u00a0"),
+      : // As the editor saves it: the entity, so the length is the saved one.
+        run.replaceAll("\t", "    ").replaceAll(" ", "&nbsp;"),
   );
 
 /**
  * The HTML the editor starts with, or null when the text cannot be edited:
- * one the read view does not show (too long, or too deep), or a plain
- * description longer than the API takes. The plain
+ * one the read view does not show (too long, or too deep), or one whose
+ * HTML, the plain description folded in, is longer than the API takes. The plain
  * description comes first, a paragraph for each of its lines. The read view's
  * headings are a level below the panel's own (h4 to h6): the editor's are h1
  * to h3, as the old app wrote them.
@@ -48,8 +49,7 @@ export function editorStartOf({
   text: DisplayText | null;
 }): string | null {
   if (text !== null && text.kind !== "html") return null;
-  // A plain description the API would refuse on its own: no edit could be
-  // saved, and the editor would parse it all on every open.
+  // A plain description the API would refuse on its own: not even folded.
   if (description !== null && isLongerThanText(description)) return null;
   const plain =
     description === null
@@ -67,7 +67,11 @@ export function editorStartOf({
     )
     // Quill's empty line: an empty paragraph, not one holding a line break.
     .replace(/<p><br \/><\/p>/g, "<p></p>");
-  return plain + rich;
+  // What a save sends is about this long (the editor mostly adds to it, as
+  // a <p> in each list item): over the API's length, no edit that keeps the
+  // text could be saved, so it is read only, with its note.
+  const start = plain + rich;
+  return isLongerThanText(start) ? null : start;
 }
 
 /**
