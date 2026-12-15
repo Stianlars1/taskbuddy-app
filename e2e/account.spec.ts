@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   type APIRequestContext,
   type BrowserContext,
@@ -17,6 +19,9 @@ import { signOutItem } from "./support/shell";
 
 // Settings › Passord and Konto (APP-2), and signing out through the API's v2
 // sign-out. The stub API keeps a log of what it was asked (`sessionInStub`).
+
+// Made up per run, like the accounts' own passwords (support/account.ts).
+const nextPassword = `b2-${randomUUID()}`;
 
 const refreshCookie = "__Host-tb_refresh";
 
@@ -151,8 +156,8 @@ test.describe("Settings › Password", () => {
     const before = await sessionCookies(context);
     const form = passwordForm(page);
     await form.getByLabel("Current password").fill("not-the-password-1");
-    await form.getByLabel("New password", { exact: true }).fill("new-pass-42");
-    await form.getByLabel("Repeat new password").fill("new-pass-42");
+    await form.getByLabel("New password", { exact: true }).fill(nextPassword);
+    await form.getByLabel("Repeat new password").fill(nextPassword);
     await form.getByRole("button", { name: "Change password" }).click();
 
     const current = form.getByLabel("Current password");
@@ -160,7 +165,7 @@ test.describe("Settings › Password", () => {
     await expect(current).toBeFocused();
     // What was typed stays, to be corrected.
     await expect(form.getByLabel("Repeat new password")).toHaveValue(
-      "new-pass-42",
+      nextPassword,
     );
     expect((await sessionInStub(request, account)).passwordChanges).toBe(0);
     expect(await sessionCookies(context)).toEqual(before);
@@ -176,8 +181,8 @@ test.describe("Settings › Password", () => {
     const oldToken = await refreshTokenIn(context);
     const form = passwordForm(page);
     await form.getByLabel("Current password").fill(account.password);
-    await form.getByLabel("New password", { exact: true }).fill("new-pass-42");
-    await form.getByLabel("Repeat new password").fill("new-pass-42");
+    await form.getByLabel("New password", { exact: true }).fill(nextPassword);
+    await form.getByLabel("Repeat new password").fill(nextPassword);
     await form.getByRole("button", { name: "Change password" }).click();
 
     await expect(form.getByRole("status")).toHaveText(
@@ -200,7 +205,7 @@ test.describe("Settings › Password", () => {
     // And the new password is the one that signs in.
     await (await signOutItem(page)).click();
     await expect(page).toHaveURL("/en/sign-in");
-    await signIn(page, { ...account, password: "new-pass-42" });
+    await signIn(page, { ...account, password: nextPassword });
   });
 });
 

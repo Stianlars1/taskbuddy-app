@@ -1,7 +1,15 @@
 // @vitest-environment node
+import { randomUUID } from "node:crypto";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/errors";
+
+// Made up per run, as in e2e/support/account.ts: a literal password in a test
+// reads as a leaked one to a secret scanner.
+const knownPassword = `a1-${randomUUID()}`;
+const nextPassword = `b2-${randomUUID()}`;
+const otherPassword = `c3-${randomUUID()}`;
 
 const changePassword = vi.fn();
 const deleteAccount = vi.fn();
@@ -41,9 +49,9 @@ function form(values: Record<string, string>): FormData {
 
 const change = (values: Partial<Record<string, string>> = {}) =>
   form({
-    currentPassword: "old-pass-1",
-    newPassword: "new-pass-42",
-    repeatPassword: "new-pass-42",
+    currentPassword: knownPassword,
+    newPassword: nextPassword,
+    repeatPassword: nextPassword,
     locale: "nb",
     ...values,
   });
@@ -70,9 +78,9 @@ describe("changing the password", () => {
       status: "saved",
     });
     expect(changePassword).toHaveBeenCalledExactlyOnceWith("token", {
-      currentPassword: "old-pass-1",
-      newPassword: "new-pass-42",
-      repeatPassword: "new-pass-42",
+      currentPassword: knownPassword,
+      newPassword: nextPassword,
+      repeatPassword: nextPassword,
     });
     expect(Object.fromEntries(jar)).toEqual({
       tb_access: pair.accessToken,
@@ -88,12 +96,12 @@ describe("changing the password", () => {
     ],
     [
       "a short one",
-      { newPassword: "abc1", repeatPassword: "abc1" },
+      { newPassword: "a1", repeatPassword: "a1" },
       { newPassword: "passwordTooShort" },
     ],
     [
       "one without a digit",
-      { newPassword: "abcdefghij", repeatPassword: "abcdefghij" },
+      { newPassword: "a".repeat(10), repeatPassword: "a".repeat(10) },
       { newPassword: "passwordTooSimple" },
     ],
     [
@@ -106,12 +114,12 @@ describe("changing the password", () => {
     ],
     [
       "the same one again",
-      { newPassword: "old-pass-1", repeatPassword: "old-pass-1" },
+      { newPassword: knownPassword, repeatPassword: knownPassword },
       { newPassword: "unchanged" },
     ],
     [
       "a repeat that differs",
-      { repeatPassword: "new-pass-43" },
+      { repeatPassword: otherPassword },
       { repeatPassword: "repeatMismatch" },
     ],
   ])("refuses %s before asking the API", async (_, values, fieldErrors) => {
@@ -225,7 +233,7 @@ describe("signing out everywhere", () => {
 });
 
 describe("deleting the account", () => {
-  const remove = (password = "old-pass-1") =>
+  const remove = (password = knownPassword) =>
     deleteAccountAction(form({ password, locale: "en" }));
 
   it("sends the password, and says it is deleted", async () => {
@@ -233,7 +241,7 @@ describe("deleting the account", () => {
     await expect(remove()).resolves.toEqual({ status: "deleted" });
     expect(deleteAccount).toHaveBeenCalledExactlyOnceWith(
       "token",
-      "old-pass-1",
+      knownPassword,
     );
   });
 
