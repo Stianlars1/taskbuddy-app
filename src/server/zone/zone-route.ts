@@ -17,12 +17,13 @@ import { getTimeZone, reportBrowserZone } from "../api/time-zone";
 import { isApiError } from "../api/errors";
 import { readCapped } from "../http/read-capped";
 import { readSession } from "../session/cookies";
-import { readZoneCookies, writeSavedZone } from "./cookies";
+import { writeSavedZone } from "./cookies";
 
 // The browser's report of its time zone: a route of the app, not a server
 // action. An action that sets a cookie makes Next render the page again in its
-// answer, every time; this route answers whether that is needed, and the
-// browser asks for it only then (components/zone).
+// answer, every time; this route answers the zone in use, and the browser asks
+// for a new render only when the page shows a day in another
+// (components/zone/shown-zone.tsx).
 
 const maxBodyBytes = 256;
 
@@ -76,7 +77,7 @@ function failed(error: unknown): NextResponse {
  * `POST /<locale>/time-zone` with `{ "timeZone": "Europe/Oslo" }`, the
  * browser's zone: tells the API (`PUT /api/v2/time-zone/browser`; an id the API
  * does not know falls back to `GET /api/v2/time-zone`), saves its answer in the
- * zone cookie and says whether the page's day may be wrong.
+ * zone cookie and answers the zone the user's days are now counted in.
  */
 export async function zoneRoute(
   request: NextRequest,
@@ -116,21 +117,15 @@ export async function zoneRoute(
     return answer(502, { status: "failed" });
   }
 
-  // What the page was rendered with: from the cookies, or, with no zone saved,
-  // from the API's answer, which the render asked for too. With neither
-  // cookie the render had only the API's zone before this report: unknown.
-  const cookies = readZoneCookies(request.cookies);
-  const before =
-    cookies.saved || cookies.browser
-      ? resolveZone({ ...cookies, stored })
-      : null;
+  // Not "changed": what the page was rendered with is not in this request's
+  // cookies (another report may have saved a zone since). The page says it.
   const saved: SavedZone = {
     mode: stored.timeZoneMode,
     zone: stored.timeZone,
     browser: zone,
   };
-  const after = resolveZone({ saved, browser: zone, stored: null });
-  const response = answer(200, { status: "saved", changed: before !== after });
+  const now = resolveZone({ saved, browser: zone, stored: null });
+  const response = answer(200, { status: "saved", zone: now });
   writeSavedZone(response.cookies, saved);
   return response;
 }

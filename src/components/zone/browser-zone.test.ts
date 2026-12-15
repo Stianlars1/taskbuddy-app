@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { beforePaint, reloadKey, staleKey } from "./browser-zone";
+import { beforePaint, reloadKey } from "./browser-zone";
 
 // The script that runs before paint, run against a page of its own: a cookie
 // jar that keeps `name=value` (and can refuse), storage that can throw, and a
@@ -44,14 +44,12 @@ function run(script: string, page: Page = {}) {
     },
   };
   const location = { protocol: page.protocol ?? "http:", reload: vi.fn() };
-  const window: Record<string, unknown> = {};
-  new Function("document", "location", "sessionStorage", "window", script)(
+  new Function("document", "location", "sessionStorage", script)(
     document,
     location,
     sessionStorage,
-    window,
   );
-  return { jar, written, stored, location, window, document };
+  return { jar, written, stored, location, document };
 }
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -83,29 +81,25 @@ describe("the script before paint", () => {
       cookies: { tb_zone_browser: encoded },
     });
     expect(page.written).toEqual([]);
-    expect(page.window[staleKey]).toBeUndefined();
     expect(page.location.reload).not.toHaveBeenCalled();
   });
 
-  it("loads a signed-in page again once, and notes it was rendered without the zone", () => {
+  it("loads a signed-in page rendered without the zone again, once", () => {
     const page = run(beforePaint(true));
-    expect(page.window[staleKey]).toBe(1);
     expect(page.stored[reloadKey]).toBe(zone);
     expect(page.document.documentElement.style.visibility).toBe("hidden");
     expect(page.location.reload).toHaveBeenCalledOnce();
 
     // The cookie was lost on the way: not a second time for this zone.
     const again = run(beforePaint(true), { stored: page.stored });
-    expect(again.window[staleKey]).toBe(1);
     expect(again.location.reload).not.toHaveBeenCalled();
   });
 
-  it("does not load again without storage or a kept cookie, but notes the page is stale", () => {
+  it("does not load again without storage or a kept cookie", () => {
     for (const page of [
       run(beforePaint(true), { noStorage: true }),
       run(beforePaint(true), { refuseCookies: true }),
     ]) {
-      expect(page.window[staleKey]).toBe(1);
       expect(page.location.reload).not.toHaveBeenCalled();
       expect(page.document.documentElement.style.visibility).toBe("");
     }
@@ -114,7 +108,6 @@ describe("the script before paint", () => {
   it("on an auth page only writes the cookie", () => {
     const page = run(beforePaint(false));
     expect(page.jar).toEqual({ tb_zone_browser: encoded });
-    expect(page.window[staleKey]).toBeUndefined();
     expect(page.location.reload).not.toHaveBeenCalled();
   });
 });

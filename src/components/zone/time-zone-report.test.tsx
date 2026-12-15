@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ZoneRouteAnswer } from "@/lib/zone/answer";
 
-// The report keeps its state per document (module), so each test loads the
-// component afresh.
+// The report and the page's zone keep their state per document (module), so
+// each test loads them afresh.
 
 const refresh = vi.fn();
 const reportZone =
   vi.fn<(locale: string, zone: string) => Promise<ZoneRouteAnswer>>();
 
+// A new object on each render, which Next's is not: a page renders again at
+// most once for an answer, whatever the router.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("next-intl", () => ({ useLocale: () => "en" }));
 vi.mock("./report", () => ({
@@ -33,32 +35,69 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  delete (window as unknown as Record<string, unknown>).__tbZoneStale;
 });
 
-async function mount() {
+/** The shell's report, and a page that shows a day counted in `shown`. */
+async function mount(shown: string | null) {
   const { TimeZoneReport } = await import("./time-zone-report");
-  render(<TimeZoneReport />);
+  const { ZoneShown } = await import("./shown-zone");
+  return render(
+    <>
+      <TimeZoneReport />
+      {shown !== null && <ZoneShown zone={shown} />}
+    </>,
+  );
 }
 
-const saved = (changed = false): ZoneRouteAnswer => ({
-  status: "saved",
-  changed,
-});
+const saved = (zone: string): ZoneRouteAnswer => ({ status: "saved", zone });
 
 describe("TimeZoneReport", () => {
-  it("reports once, and does not refresh a page rendered for the zone", async () => {
-    reportZone.mockResolvedValue(saved());
-    await act(mount);
+  it("reports once, and leaves a page counted in the zone in use", async () => {
+    reportZone.mockResolvedValue(saved("Pacific/Kiritimati"));
+    await act(() => mount("Pacific/Kiritimati"));
     expect(reportZone.mock.calls).toEqual([["en", "Pacific/Kiritimati"]]);
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("refreshes a page the script before paint could not load again", async () => {
-    (window as unknown as Record<string, unknown>).__tbZoneStale = 1;
-    reportZone.mockResolvedValue(saved());
-    await act(mount);
+  it("renders a page counted in another zone again", async () => {
+    // Rendered without the browser's zone, or before a report saved another.
+    reportZone.mockResolvedValue(saved("Pacific/Kiritimati"));
+    await act(() => mount("Pacific/Pago_Pago"));
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a page that shows no day", async () => {
+    reportZone.mockResolvedValue(saved("Pacific/Pago_Pago"));
+    await act(() => mount(null));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("renders a page shown after the answer again when its zone is another", async () => {
+    reportZone.mockResolvedValue(saved("Pacific/Kiritimati"));
+    const { TimeZoneReport } = await import("./time-zone-report");
+    const { ZoneShown } = await import("./shown-zone");
+    const view = await act(() => render(<TimeZoneReport />));
+    // A move inside the app to a board rendered before the answer's cookie.
+    await act(async () =>
+      view.rerender(
+        <>
+          <TimeZoneReport />
+          <ZoneShown zone="Pacific/Pago_Pago" />
+        </>,
+      ),
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+    // Rendered again in the same zone (the cookie was not kept): left.
+    await act(async () =>
+      view.rerender(
+        <>
+          <TimeZoneReport />
+          <ZoneShown zone="Pacific/Pago_Pago" />
+        </>,
+      ),
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(reportZone).toHaveBeenCalledOnce();
   });
 
   it("reports the new zone when it changed while a report was on its way", async () => {
@@ -66,15 +105,15 @@ describe("TimeZoneReport", () => {
     reportZone.mockImplementationOnce(
       () => new Promise((resolve) => (answer = resolve)),
     );
-    reportZone.mockResolvedValue(saved());
-    await act(mount);
+    reportZone.mockResolvedValue(saved("Pacific/Pago_Pago"));
+    await act(() => mount("Pacific/Kiritimati"));
     // The computer moved; the tab comes back while the first report waits.
     zone = "Pacific/Pago_Pago";
     await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(reportZone).toHaveBeenCalledTimes(1);
-    await act(async () => answer(saved()));
+    await act(async () => answer(saved("Pacific/Kiritimati")));
     expect(reportZone.mock.calls).toEqual([
       ["en", "Pacific/Kiritimati"],
       ["en", "Pacific/Pago_Pago"],
@@ -84,8 +123,9 @@ describe("TimeZoneReport", () => {
 
   it("does not try again after a failed report of the same zone", async () => {
     reportZone.mockResolvedValue({ status: "failed" });
-    await act(mount);
+    await act(() => mount("Pacific/Pago_Pago"));
     await act(async () => {});
     expect(reportZone).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

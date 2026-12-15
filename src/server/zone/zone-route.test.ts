@@ -96,31 +96,32 @@ describe("zoneRoute", () => {
         auth: `Bearer ${token}`,
       },
     ]);
-    // Rendered with neither cookie: the page's zone is not known here.
-    expect(body).toEqual({ status: "saved", changed: true });
+    expect(body).toEqual({ status: "saved", zone: "America/New_York" });
     expect(saved).toMatch(
       /^tb_zone=AUTO%7CAmerica%252FNew_York%7CAmerica%252FNew_York; Path=\/; Expires=[^;]+; Max-Age=2592000; HttpOnly; SameSite=lax$/,
     );
   });
 
-  it("says nothing changed when the page had the same zone", async () => {
-    api({ "PUT /api/v2/time-zone/browser": zone("America/New_York", "AUTO") });
+  it("answers the zone in use, not what the request's cookies say", async () => {
+    // Another report saved Oslo since this page was rendered: the answer is
+    // the zone in use, and the page compares it with its own.
+    api({ "PUT /api/v2/time-zone/browser": zone("Europe/Oslo", "AUTO") });
     expect(
       (
         await read(
           await zoneRoute(
             report(
-              "America/New_York",
-              `tb_access=${token}; tb_zone_browser=America%2FNew_York`,
+              "Europe/Oslo",
+              `tb_access=${token}; tb_zone_browser=Europe%2FOslo; tb_zone=AUTO|Europe%2FOslo|Europe%2FOslo`,
             ),
             "en",
           ),
         )
       ).body,
-    ).toEqual({ status: "saved", changed: false });
+    ).toEqual({ status: "saved", zone: "Europe/Oslo" });
   });
 
-  it("keeps a picked zone, and says the page changes when it had another", async () => {
+  it("keeps a picked zone, and answers it", async () => {
     api({ "PUT /api/v2/time-zone/browser": zone("Asia/Tokyo", "MANUAL") });
     const { body, saved } = await read(
       await zoneRoute(
@@ -131,7 +132,7 @@ describe("zoneRoute", () => {
         "en",
       ),
     );
-    expect(body).toEqual({ status: "saved", changed: true });
+    expect(body).toEqual({ status: "saved", zone: "Asia/Tokyo" });
     expect(saved).toContain(
       "tb_zone=MANUAL%7CAsia%252FTokyo%7CEurope%252FOslo;",
     );
@@ -159,8 +160,8 @@ describe("zoneRoute", () => {
       "PUT /api/v2/time-zone/browser",
       "GET /api/v2/time-zone",
     ]);
-    // Rendered in the browser's zone, which is not the one the API uses.
-    expect(body).toEqual({ status: "saved", changed: true });
+    // The API's zone, not the browser's.
+    expect(body).toEqual({ status: "saved", zone: "Europe/Oslo" });
     expect(saved).toContain(
       "tb_zone=AUTO%7CEurope%252FOslo%7CAmerica%252FCiudad_Juarez;",
     );

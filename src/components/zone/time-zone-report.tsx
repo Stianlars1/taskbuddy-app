@@ -1,39 +1,28 @@
 "use client";
 
 import { useLocale } from "next-intl";
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-import {
-  browserZone,
-  reloadKey,
-  renderedWithoutZone,
-  writeBrowserZone,
-} from "./browser-zone";
+import { browserZone, reloadKey, writeBrowserZone } from "./browser-zone";
 import { reportZone } from "./report";
+import { zoneAnswered } from "./shown-zone";
 
-// Once per document: the zone last reported, and the browser zone the page
-// was last rendered for. Not per page: a move inside the app does not report.
+// Once per document: the zone last reported. Not per page: a move inside the
+// app does not report.
 let reported: string | null = null;
-let renderedFor: string | null = null;
 let busy = false;
 
 /**
  * Tells the API the browser's time zone when the document is loaded, and again
  * when the tab comes back with another zone (the computer moved). The server
- * saves the answer in a cookie; when the page's day may be wrong, it is
- * rendered again. Renders nothing.
+ * saves the answer in a cookie and answers the zone the user's days are now
+ * counted in; a page that shows a day in another is rendered again
+ * (shown-zone.tsx). Renders nothing.
  */
 export function TimeZoneReport() {
   const locale = useLocale();
-  const router = useRouter();
 
   useEffect(() => {
-    // The script before paint made the cookie this zone, or loaded the page
-    // again: the page was rendered for it. When it could not load the page
-    // again, the page was rendered for none, and the first report renders it.
-    renderedFor ??= renderedWithoutZone() ? "" : browserZone();
-
     async function report() {
       const zone = browserZone();
       if (zone === null || zone === reported || busy) return;
@@ -49,10 +38,7 @@ export function TimeZoneReport() {
         } catch {
           // Without storage the script before paint does not reload either.
         }
-        if (answer.changed || zone !== renderedFor) {
-          renderedFor = zone;
-          router.refresh();
-        }
+        zoneAnswered(answer.zone);
       } finally {
         busy = false;
         // The zone changed while this report was on its way: report the new
@@ -67,7 +53,7 @@ export function TimeZoneReport() {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [locale, router]);
+  }, [locale]);
 
   return null;
 }
