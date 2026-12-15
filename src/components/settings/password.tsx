@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { unstable_rethrow } from "next/navigation";
 import {
   type SubmitEvent,
   useId,
@@ -63,7 +64,9 @@ export function PasswordInput({
         {...input}
       />
       {error && (
-        <p id={`${id}-error`} className="text-xs text-destructive">
+        // An alert as well: an error on the field that already has the
+        // focus gets no focus move to be read with.
+        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
           {error}
         </p>
       )}
@@ -110,9 +113,13 @@ export function PasswordSetting() {
       let result;
       try {
         result = await changePasswordAction(data);
-      } catch {
-        // The action never answered: the network, or a newer deploy.
-        setMessage({ kind: "error", text: t("failed") });
+      } catch (error) {
+        // A redirect (to sign-in) goes on. Anything else, such as no network
+        // or a server that no longer knows the action: the password may or
+        // may not have been changed.
+        unstable_rethrow(error);
+        console.error("Changing the password failed.", error);
+        setMessage({ kind: "error", text: t("unknown") });
         return;
       }
       if (result.status === "saved") {
@@ -120,6 +127,8 @@ export function PasswordSetting() {
         setMessage({ kind: "saved", text: t("saved") });
       } else if (result.status === "refused") {
         show(result.fieldErrors);
+      } else if (result.status === "unknown") {
+        setMessage({ kind: "error", text: t("unknown") });
       } else {
         setMessage({ kind: "error", text: t("failed") });
       }

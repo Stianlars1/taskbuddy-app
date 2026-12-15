@@ -714,6 +714,7 @@
       "submitting": "Changing password…",
       "saved": "Your password is changed. You are signed out on other devices.",
       "failed": "We couldn't change your password. Try again.",
+      "unknown": "We could not tell whether your password was changed. If the old one no longer works, sign in with the new one.",
       "errors": {
         "currentRequired": "Enter the password you have now.",
         "passwordTooShort": "Too short. Use at least 8 characters, with a letter and a number.",
@@ -778,7 +779,8 @@
         "required": "Enter your password.",
         "incorrect": "Wrong password. The account is not deleted.",
         "busy": "The account is being changed somewhere else right now. Try again in a moment.",
-        "failed": "We couldn't delete the account. Try again."
+        "failed": "We couldn't delete the account. Try again.",
+        "unknown": "We could not tell whether the account was deleted. Reload the page to see."
       }
     },
     "travel": {

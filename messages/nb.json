@@ -714,6 +714,7 @@
       "submitting": "Bytter passord …",
       "saved": "Passordet er byttet. Du er logget ut på andre enheter.",
       "failed": "Fikk ikke byttet passordet. Prøv igjen.",
+      "unknown": "Vi fikk ikke svar på om passordet ble byttet. Virker ikke det gamle lenger, logger du inn med det nye.",
       "errors": {
         "currentRequired": "Skriv inn passordet du har nå.",
         "passwordTooShort": "For kort. Bruk minst 8 tegn, med en bokstav og et tall.",
@@ -778,7 +779,8 @@
         "required": "Skriv inn passordet ditt.",
         "incorrect": "Feil passord. Kontoen er ikke slettet.",
         "busy": "Kontoen endres et annet sted akkurat nå. Prøv igjen om litt.",
-        "failed": "Fikk ikke slettet kontoen. Prøv igjen."
+        "failed": "Fikk ikke slettet kontoen. Prøv igjen.",
+        "unknown": "Vi fikk ikke svar på om kontoen ble slettet. Last inn siden på nytt for å se."
       }
     },
     "travel": {

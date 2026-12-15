@@ -63,4 +63,6 @@ export function checkPasswordChange(
 export type PasswordChangeResult =
   | { status: "saved" }
   | { status: "refused"; fieldErrors: PasswordFieldErrors }
-  | { status: "failed" };
+  | { status: "failed" }
+  /** No answer came (a timeout, a lost connection): it may have been changed. */
+  | { status: "unknown" };

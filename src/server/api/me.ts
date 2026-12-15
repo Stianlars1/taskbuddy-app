@@ -40,6 +40,13 @@ export function changePassword(
 }
 
 /**
+ * How long a deletion may take. The API waits up to 10 s for each lock the
+ * deletion needs before it answers `ACCOUNT_BUSY`, so the default 10 s would
+ * give up before that answer, or while the deletion commits.
+ */
+const deleteTimeoutMs = 25_000;
+
+/**
  * Deletes the account and everything in it (`DELETE /api/v2/me`), at once.
  * Refused: `INCORRECT_PASSWORD` (403) for a wrong password, `ACCOUNT_BUSY`
  * (409) when another write holds the account; nothing is deleted then.
@@ -54,5 +61,6 @@ export async function deleteAccount(
     token: accessToken,
     body: { password },
     schema: z.null(),
+    timeoutMs: deleteTimeoutMs,
   });
 }

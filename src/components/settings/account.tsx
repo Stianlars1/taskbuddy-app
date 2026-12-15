@@ -2,6 +2,7 @@
 
 import { LogOut, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { unstable_rethrow } from "next/navigation";
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { type SubmitEvent, useRef, useState, useTransition } from "react";
 
@@ -58,8 +59,11 @@ function SignOutEverywhere() {
       let done = false;
       try {
         done = (await signOutEverywhereAction(locale)).status === "done";
-      } catch {
-        // The action never answered: the network, or a newer deploy.
+      } catch (error) {
+        // A redirect (to sign-in) goes on. Anything else: the network, or a
+        // newer deploy; nothing was ended, as far as the page can tell.
+        unstable_rethrow(error);
+        console.error("Signing out everywhere failed.", error);
       }
       if (done) {
         signOut();
@@ -142,8 +146,13 @@ function DeleteAccount() {
       let result: DeleteAccountResult;
       try {
         result = await deleteAccountAction(data);
-      } catch {
-        result = { status: "failed" };
+      } catch (error) {
+        // A redirect (to sign-in) goes on. Anything else, such as no network
+        // or a server that no longer knows the action: the account may or may
+        // not be gone.
+        unstable_rethrow(error);
+        console.error("Deleting the account failed.", error);
+        result = { status: "unknown" };
       }
       if (result.status === "deleted") {
         signOutDeleted();
@@ -187,7 +196,8 @@ function DeleteAccount() {
         <AlertDialogPrimitive.Portal>
           <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
           <AlertDialogPrimitive.Content
-            // The password field keeps the focus a wrong password gives it.
+            // While the deletion is on its way, Escape does not close the
+            // dialog.
             onEscapeKeyDown={(event) => pending && event.preventDefault()}
             className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[440px] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[16px] border bg-surface text-foreground shadow-[0_28px_64px_-16px_rgba(16,24,40,.30),0_4px_12px_rgba(16,24,40,.08)] outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none dark:shadow-[0_30px_70px_-16px_rgba(0,0,0,.75)]"
           >

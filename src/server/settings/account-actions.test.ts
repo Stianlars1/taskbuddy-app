@@ -187,12 +187,19 @@ describe("changing the password", () => {
       apiError("validation", 400, "VALIDATION_FAILED"),
     ],
     ["a server error", apiError("server", 500)],
-    ["no answer", new ApiError("network")],
     ["a refusal without a code", apiError("refused", 403)],
   ])("fails, and changes nothing, on %s", async (_, error) => {
     changePassword.mockRejectedValue(error);
     await expect(changePasswordAction(change())).resolves.toEqual({
       status: "failed",
+    });
+    expect(jar.size).toBe(0);
+  });
+
+  it("does not claim a failure when no answer came: it may be changed", async () => {
+    changePassword.mockRejectedValue(new ApiError("network"));
+    await expect(changePasswordAction(change())).resolves.toEqual({
+      status: "unknown",
     });
     expect(jar.size).toBe(0);
   });
@@ -273,6 +280,8 @@ describe("deleting the account", () => {
       apiError("validation", 400, "VALIDATION_FAILED"),
       "failed",
     ],
+    // A timeout or a lost connection: the deletion may have gone through.
+    ["no answer", new ApiError("network"), "unknown"],
   ])("answers %s", async (_, error, status) => {
     deleteAccount.mockRejectedValue(error);
     await expect(remove()).resolves.toEqual({ status });

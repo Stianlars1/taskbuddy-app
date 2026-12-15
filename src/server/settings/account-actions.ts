@@ -69,7 +69,8 @@ export async function changePasswordAction(
       rethrowUnlessApi(error);
       // The error names the kind and the status, not the request.
       console.error("Changing the password failed.", error);
-      return { status: "failed" };
+      // No answer: the API may have changed it all the same.
+      return { status: error.kind === "network" ? "unknown" : "failed" };
     }
     // The old refresh token is revoked: without these, this device would be
     // signed out at its next refresh.
@@ -110,10 +111,12 @@ export async function signOutEverywhereAction(
  * - `incorrect`: the password is not the account's; nothing was deleted.
  * - `required`: no password was given.
  * - `busy`: another change held the account (409); nothing was deleted.
- * - `failed`: nothing was deleted, as far as the page can tell.
+ * - `failed`: the API answered with a failure; nothing was deleted.
+ * - `unknown`: no answer came (a timeout, a lost connection): the account may
+ *   be gone all the same.
  */
 export type DeleteAccountResult = {
-  status: "deleted" | "incorrect" | "required" | "busy" | "failed";
+  status: "deleted" | "incorrect" | "required" | "busy" | "failed" | "unknown";
 };
 
 /** Deletes the account (`DELETE /api/v2/me`) after the password. */
@@ -133,7 +136,7 @@ export async function deleteAccountAction(
       rethrowUnlessApi(error);
       if (error.kind === "conflict") return { status: "busy" };
       console.error("Deleting the account failed.", error);
-      return { status: "failed" };
+      return { status: error.kind === "network" ? "unknown" : "failed" };
     }
     return { status: "deleted" };
   }, localeIn(data));
