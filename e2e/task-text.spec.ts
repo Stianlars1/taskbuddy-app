@@ -292,8 +292,13 @@ test.describe("the task's text", () => {
     page,
     request,
   }) => {
+    // 99 990 characters of words, as a long text has, with no space at the
+    // end: one unbroken word of that length takes the browser seconds to
+    // lay out, and the test's own opening of the editor timed out on CI.
+    const words = `${"word ".repeat(19_997)}word!`;
+    expect(words).toHaveLength(99_990);
     const account = await openTask(page, request, {
-      content: `<p>${"x".repeat(99_990)}</p>`,
+      content: `<p>${words}</p>`,
     });
     await edit(page);
     await page.keyboard.type("more");
