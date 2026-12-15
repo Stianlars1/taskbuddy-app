@@ -140,20 +140,25 @@ test.describe("The task panel", () => {
     await expect(checklist.locator("h3")).toHaveText(
       "Checklist1 of 21 of 2 done",
     );
-    await expect(checklist.locator("li")).toHaveText([
-      "Script approvedDone",
-      "Studio recordingNot done",
-    ]);
+    // Each item is a checkbox named by its text (APP-3), ticked when done.
+    const boxes = checklist.getByRole("checkbox");
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.nth(0)).toHaveAccessibleName("Script approved");
+    await expect(boxes.nth(0)).toBeChecked();
+    await expect(boxes.nth(1)).toHaveAccessibleName("Studio recording");
+    await expect(boxes.nth(1)).not.toBeChecked();
     await expect(
       dialog.locator("section", { hasText: "Attachments" }).locator("li"),
     ).toHaveText(["PDFscript-v3.pdf214 kB", "sketch.png1.2 MB"]);
-    // Only the title is typed in (APP-2); no checklist to tick yet, no link
+    // Typed in: the title (APP-2) and a new checklist item (APP-3); no link
     // to a file, no comments.
-    await expect(dialog.getByRole("textbox")).toHaveCount(1);
+    await expect(dialog.getByRole("textbox")).toHaveCount(2);
     await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue(
       frontPage.title,
     );
-    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("textbox", { name: "New checklist item" }),
+    ).toBeVisible();
     await expect(dialog.getByText("Comments")).toHaveCount(0);
 
     await dialog.getByRole("button", { name: "Close" }).click();
