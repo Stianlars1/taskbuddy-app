@@ -82,11 +82,13 @@ test.describe("Settings", () => {
         `#${id}`,
       );
       await expect(
-        page.getByRole("region", { name }).getByRole("heading", { name }),
+        page
+          .getByRole("region", { name })
+          .getByRole("heading", { name, exact: true }),
       ).toBeVisible();
     }
     // The sections later changes fill have nothing to press yet.
-    for (const name of ["Profile", "Password", "Tags", "Account"]) {
+    for (const name of ["Profile", "Tags"]) {
       await expect(
         page.getByRole("region", { name }).getByRole("button"),
       ).toHaveCount(0);
