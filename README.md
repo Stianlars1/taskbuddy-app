@@ -33,8 +33,8 @@ finding is a false positive, add its fingerprint to a `.gitleaksignore` in a pul
 - `new Date(` and `.toISOString(` are only allowed in `src/lib/date`. A due date is a calendar day and
   must not pass through a time zone.
 - `fetch` is only allowed in `src/server/api`, which is the one way to talk to the API, in
-  `src/server/recaptcha/verify.ts`, which asks Google about a sign-up, and in `src/components/search/ask.ts`, the
-  browser's one call, which asks the app's own search route.
+  `src/server/recaptcha/verify.ts`, which asks Google about a sign-up, and in the browser's two calls to the app's own
+  routes: `src/components/search/ask.ts` (the search) and `src/components/zone/report.ts` (the browser's time zone).
 
 ## Environment
 
@@ -220,11 +220,34 @@ content, not a `<main>` of its own. The 404 and `(app)/error.tsx` show inside th
   HTTP status is 200: it comes after the page's shell has been sent (streaming).
 - A board shows five lanes in the design's order: Created, In progress, Pending, On hold, Done. Cancelled and deleted
   cards have no lane (`src/lib/board/columns.ts`).
-- "Today" (overdue, due today, due this week) is the day in Europe/Oslo (`src/lib/board/time-zone.ts`): the API keeps no
-  time zone per user yet. It is worked out on the server, and so are the due dates' text and the tags' colours
+- "Today" (overdue, due today, due this week) is the day in the user's own time zone (see "The user's time zone"). It
+  is worked out on the server, and so are the due dates' text and the tags' colours
   (`src/lib/board/view.ts`), so the lanes render the same in the browser. A tag's colour is a hash of its name over the
   design's eight tag tones: the API has no colour for a tag.
 - Dates are calendar days ("YYYY-MM-DD") in `src/lib/date/calendar.ts`, the one module where `Date` may be constructed.
+
+## The user's time zone
+
+"Today" on the board, in the panel, in the board's filter and in the search is counted in the user's zone
+(`src/lib/zone/zone.ts`, `boardToday` in `src/lib/board/time-zone.ts`). The API keeps it (`/api/v2/time-zone`): AUTO
+follows the browser's zone, MANUAL is a zone the user picked (in the old app's settings, until v2 has its own).
+
+- The browser reports its zone once per page load, and again when the tab comes back with another zone, to the app's
+  route `POST /{locale}/time-zone` (`src/server/zone/zone-route.ts`: this site only, JSON, a small body), which calls
+  `PUT /api/v2/time-zone/browser`; an id the API does not know (400) falls back to `GET /api/v2/time-zone`. A move
+  inside the app does not report. A route and not a server action: an action that sets a cookie makes Next render the
+  page again each time; the route answers whether the page's day may be wrong, and only then the browser refreshes.
+- Two cookies bring the zone to the server's render. `tb_zone_browser` is the browser's zone, written by a script before anything is painted, on the auth pages and the signed-in ones. `tb_zone`
+  (`__Host-tb_zone` in production, http-only, 30 days) is the API's last answer and the browser zone it answered;
+  signing in, signing up and signing out delete it. Neither is part of the session.
+- A signed-in page whose request did not have the browser's zone (a session from before this, a cleared cookie, a new
+  zone) is hidden and loaded once more by that script before it is painted, so it never shows another day. Only when
+  the cookie is kept, once per zone in a tab, and shown again after 4 seconds if the reload does not happen.
+- With no zone saved, the render asks `GET /api/v2/time-zone`, so a picked zone is right on the first page too. When
+  nothing is known (the API away, no cookies) the zone is Europe/Oslo.
+- The browser tests run with the browser in Europe/Oslo (`timezoneId` in the Playwright configs);
+  `e2e/time-zone.spec.ts` tries other zones. Kiritimati (UTC+14) and Pago Pago (UTC-11) never have the same day, so a
+  test that pairs them shows the zone at any hour.
 
 ## Search
 
