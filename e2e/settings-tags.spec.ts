@@ -383,6 +383,54 @@ test.describe("Settings › Tags", () => {
     await expect(elsewhere).toBeFocused();
   });
 
+  test("a late list leaves the focus in another tag's dialog the user has opened meanwhile", async ({
+    page,
+  }) => {
+    const { account } = await withTags(page);
+    await tagsLate(page, account, 4000);
+    // Behind an open dialog the list is hidden from the accessibility tree:
+    // its names by their slot.
+    const behind = section(page).locator("li [data-slot=tag-name]");
+    const settle = () =>
+      page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => setTimeout(done, 300)),
+          ),
+      );
+
+    // After a delete: the user edits another tag before the list comes.
+    await openDelete(page, "Design");
+    await deleteDialog(page)
+      .getByRole("button", { name: "Delete the tag" })
+      .click();
+    await expect(deleteDialog(page)).toBeHidden();
+    await openEdit(page, "Kunde");
+    await page.keyboard.type("XY");
+    await expect(behind).toHaveText(["Bug", "Kunde", "Økonomi", "Ops"], {
+      timeout: 15_000,
+    });
+    await settle();
+    await page.keyboard.type("Z");
+    await expect(nameField(page)).toBeFocused();
+    await expect(nameField(page)).toHaveValue("XYZ");
+    await editDialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(editDialog(page)).toBeHidden();
+
+    // After a new name past the first four, as late.
+    await openEdit(page, "Bug");
+    await nameField(page).fill("Zulu");
+    await editDialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(editDialog(page)).toBeHidden({ timeout: 15_000 });
+    await openEdit(page, "Kunde");
+    await page.keyboard.type("XY");
+    await expect(behind.first()).toHaveText("Kunde", { timeout: 15_000 });
+    await settle();
+    await page.keyboard.type("Z");
+    await expect(nameField(page)).toBeFocused();
+    await expect(nameField(page)).toHaveValue("XYZ");
+  });
+
   test("a tag saved earlier does not open the list by itself later", async ({
     page,
   }) => {

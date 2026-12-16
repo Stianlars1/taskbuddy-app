@@ -266,8 +266,9 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
 /**
  * The user has put the focus elsewhere on the page while the list was read
  * again: it stays there. Not moved on: the focus is nowhere (on the body,
- * where it falls when the row or the dialog goes), in the list, or in one of
- * its dialogs, which may still be closing when the list comes.
+ * where it falls when the row or the dialog goes), in the list, or in the
+ * dialog of the change, which may still be closing when the list comes. A tag
+ * dialog the user has opened since is somewhere else: it keeps the focus.
  */
 function movedOn(list: HTMLElement | null) {
   const now = document.activeElement;
@@ -275,7 +276,7 @@ function movedOn(list: HTMLElement | null) {
     now !== null &&
     now !== document.body &&
     !list?.contains(now) &&
-    now.closest("[data-tags-dialog]") === null
+    now.closest("[data-tags-dialog][data-state=closed]") === null
   );
 }
 
