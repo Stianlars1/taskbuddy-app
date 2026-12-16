@@ -54,6 +54,14 @@ export function saveLanguage(language: Locale): void {
   if (!running) void run();
 }
 
+/**
+ * The language shown, chosen again: saved again when its save failed, so the
+ * user can try again; nothing otherwise.
+ */
+export function saveLanguageAgain(language: Locale): void {
+  if (state === "failed") saveLanguage(language);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);

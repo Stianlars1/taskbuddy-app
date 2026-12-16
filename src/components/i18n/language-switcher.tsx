@@ -15,7 +15,7 @@ import {
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { localeNames, routing, type Locale } from "@/i18n/routing";
 
-import { saveLanguage } from "./language-save";
+import { saveLanguage, saveLanguageAgain } from "./language-save";
 
 function isLocale(value: string): value is Locale {
   return routing.locales.some((locale) => locale === value);
@@ -44,7 +44,11 @@ export function LanguageOptions({
       aria-label={label}
       value={locale}
       onValueChange={(value) => {
-        if (!isLocale(value) || value === locale) return;
+        if (!isLocale(value)) return;
+        if (value === locale) {
+          if (saveOnAccount) saveLanguageAgain(value);
+          return;
+        }
         if (saveOnAccount) saveLanguage(value);
         // `pathname` has no query or fragment: keep both, a link from a
         // mail (?token=...) must survive a change of language.

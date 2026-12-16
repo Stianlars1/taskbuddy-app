@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import {
   existingAccount,
@@ -575,6 +575,77 @@ test.describe("the language on the account", () => {
       })
       .toBe("nb");
   });
+
+  // A failed save is tried again by choosing the language shown, with the
+  // mouse or the keyboard (Space on a radio, Enter on a menu item).
+  for (const how of ["mouse", "keyboard"] as const) {
+    const pick = async (choice: Locator, key: "Space" | "Enter") => {
+      if (how === "mouse") return choice.click();
+      await choice.focus();
+      await choice.press(key);
+    };
+
+    test(`is saved again when the language shown is chosen after a failure (${how})`, async ({
+      page,
+    }) => {
+      const account = await existingAccount(page.request);
+      await signIn(page, account);
+      await page.goto("/en/settings#language");
+      const radio = (name: RegExp) =>
+        page.locator("#language:visible").getByRole("radio", { name });
+      // The message is hidden while it is empty: found by its role in CSS.
+      const status = page.locator("#language:visible [role=status]");
+      // Chosen again without a failure: nothing to do.
+      await expect(radio(/^English/)).toContainText(/\d{4}/);
+      await pick(radio(/^English/), "Space");
+      await expect(page).toHaveURL("/en/settings#language");
+      expect((await profileInStub(page.request, account)).patches).toEqual([]);
+      await profileInStub(page.request, account, { busyWrites: 1 });
+      await chooseLanguage(page, "Norsk \\(bokmål\\)");
+      await expect(status).toHaveText(/^Språket ble ikke lagret/);
+      await pick(radio(/^Norsk \(bokmål\)/), "Space");
+      await expect(status).toBeEmpty();
+      await expect(page).toHaveURL("/nb/settings#language");
+      await expect(radio(/^Norsk \(bokmål\)/)).toBeChecked();
+      const { language, patches } = await profileInStub(page.request, account);
+      expect(language).toBe("nb");
+      expect(patches).toEqual([{ language: "nb" }, { language: "nb" }]);
+    });
+
+    test(`is saved again from the user menu after a failure (${how})`, async ({
+      page,
+    }) => {
+      const account = await existingAccount(page.request);
+      await signIn(page, account);
+      const item = async (name: string) =>
+        (await openUserMenu(page)).getByRole("menuitemradio", { name });
+      // Without a failure, the language shown does nothing.
+      await pick(await item("English"), "Enter");
+      await expect(page).toHaveURL("/en");
+      await profileInStub(page.request, account, { busyWrites: 1 });
+      // The menu does not show the failure: wait for the save's answer.
+      const answered = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response.request().headers()["next-action"] !== undefined,
+      );
+      await pick(await item("Norsk"), "Enter");
+      await answered;
+      await expect(page).toHaveURL("/nb");
+      await expect
+        .poll(async () => (await profileInStub(page.request, account)).patches)
+        .toEqual([{ language: "nb" }]);
+      await pick(await item("Norsk"), "Enter");
+      await expect
+        .poll(async () => (await profileInStub(page.request, account)).language)
+        .toBe("nb");
+      expect((await profileInStub(page.request, account)).patches).toEqual([
+        { language: "nb" },
+        { language: "nb" },
+      ]);
+      await expect(page).toHaveURL("/nb");
+    });
+  }
 
   test("stays chosen on screen when it cannot be saved, and says so", async ({
     page,
