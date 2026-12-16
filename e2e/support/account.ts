@@ -225,3 +225,41 @@ export async function sessionInStub(
   expect(response.status()).toBe(200);
   return (await response.json()) as SessionLog;
 }
+
+/**
+ * Gives the account `tags` on no task, with a colour of their own when one is
+ * given (cards added afterwards with the same names have these tags), deletes
+ * the tags named in `remove` as another tab would, and with `readFails` makes
+ * the reads of its tags fail (500) or work again.
+ */
+export async function tagsInStub(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  change: {
+    tags?: { name: string; color?: string }[];
+    remove?: string[];
+    readFails?: boolean;
+  },
+): Promise<void> {
+  const response = await request.post(`${stubURL}/stub/tags`, {
+    data: { email, ...change },
+  });
+  expect(response.status()).toBe(200);
+}
+
+/**
+ * The tag writes the stub API got for the account, oldest first. With `fail`
+ * the next writes are refused in turn: "TAG_BUSY" (409), another code (500),
+ * or "away" (no answer). With `ms` each write takes that long.
+ */
+export async function tagWritesInStub(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  change: { fail?: string[]; ms?: number } = {},
+): Promise<{ method: string; tagId: string; body: unknown }[]> {
+  const response = await request.post(`${stubURL}/stub/tag-writes`, {
+    data: { email, ...change },
+  });
+  expect(response.status()).toBe(200);
+  return ((await response.json()) as { sent: never[] }).sent;
+}

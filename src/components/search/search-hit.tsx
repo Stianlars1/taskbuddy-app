@@ -129,7 +129,7 @@ export function SearchHit({
                   key={tag.id}
                   className={cn(
                     "max-w-32 truncate rounded px-1.5 py-px text-[11px] font-medium",
-                    tagColour[tagTone(tag.name)],
+                    tagColour[tagTone(tag.name, tag.color)],
                   )}
                 >
                   {tag.name}

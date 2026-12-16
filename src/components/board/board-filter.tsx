@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { tagTone } from "@/lib/board/columns";
+import { type TagTone, tagTone } from "@/lib/board/columns";
 import {
   type BoardFilter,
   type DueFilter,
@@ -30,7 +30,7 @@ import {
 import { type Priority, priorities } from "@/lib/board/schema";
 import type { LaneView } from "@/lib/board/view";
 
-import { tagColour } from "./board-card";
+import { tagColour, tagDot } from "./board-card";
 
 /**
  * The board's filter, as the address holds it, and the way to change it. A
@@ -89,6 +89,18 @@ export function BoardFilterBar({
 }) {
   const t = useTranslations("Board");
   const options = useMemo(() => filterOptions(lanes, filter), [lanes, filter]);
+  // A tag's colour as its cards have it: the one the user chose, else the
+  // name's. A name only the address holds takes the name's.
+  const tones = useMemo(() => {
+    const byName = new Map<string, TagTone>();
+    for (const { cards } of lanes) {
+      for (const card of cards) {
+        for (const { name, tone } of card.tags) byName.set(name, tone);
+      }
+    }
+    return byName;
+  }, [lanes]);
+  const toneOf = (name: string) => tones.get(name) ?? tagTone(name);
   const on =
     filter.tags.length +
     filter.priorities.length +
@@ -240,8 +252,8 @@ export function BoardFilterBar({
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "size-2.5 flex-none rounded-full",
-                      tagColour[tagTone(one)],
+                      "size-2.5 flex-none rounded-[3px]",
+                      tagDot[toneOf(one)],
                     )}
                   />
                   <span className="min-w-0 truncate">{one}</span>
@@ -260,7 +272,7 @@ export function BoardFilterBar({
               className={cn(
                 "inline-flex h-7 max-w-full min-w-0 items-center gap-0.5 rounded-full border pr-0.5 pl-2.5 text-xs font-medium max-md:h-9",
                 tag
-                  ? cn("border-transparent", tagColour[tagTone(tag)])
+                  ? cn("border-transparent", tagColour[toneOf(tag)])
                   : "border-border-strong bg-card",
               )}
             >

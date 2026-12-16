@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { unstable_rethrow } from "next/navigation";
 import { useId, useState } from "react";
 
-import { tagColour } from "@/components/board/board-card";
+import { tagColour, tagDot } from "@/components/board/board-card";
 import {
   Command,
   CommandGroup,
@@ -24,14 +24,18 @@ import { maxTags } from "@/lib/task/edit";
 import { addTag, tagSuggestions } from "@/lib/task/tags";
 import type { TaskView } from "@/lib/task/view";
 import { cn } from "@/lib/utils";
-import { tagSuggestionsAction } from "@/server/tags/actions";
+import {
+  type TagSuggestion,
+  tagSuggestionsAction,
+} from "@/server/tags/actions";
 
 type Problem = "invalid" | "there" | "full";
 
 /**
  * The task's tags, by name, behind the form's Save like its other fields: a
  * chip with a remove button for each, and a list to add one from the user's
- * tags or by a new name. A tag's colour comes from its name.
+ * tags or by a new name. A tag has the colour the user chose for it, else one
+ * from its name.
  */
 export function TagField({
   tags,
@@ -56,14 +60,18 @@ export function TagField({
   // they cannot be read, the field offers what is typed.
   const [list, setList] = useState<
     | { state: "unread" | "reading" | "failed" }
-    | { state: "read"; names: string[] }
+    | { state: "read"; tags: TagSuggestion[] }
   >({ state: "unread" });
   const reading = list.state === "reading";
-  const known = list.state === "read" ? list.names : [];
+  const known = list.state === "read" ? list.tags.map(({ name }) => name) : [];
   const problemId = useId();
 
   const toneOf = (name: string) =>
-    saved.find((tag) => tag.name === name)?.tone ?? tagTone(name);
+    saved.find((tag) => tag.name === name)?.tone ??
+    (list.state === "read"
+      ? list.tags.find((tag) => tag.name === name)?.tone
+      : undefined) ??
+    tagTone(name);
 
   function openList(next: boolean) {
     setOpen(next);
@@ -73,8 +81,8 @@ export function TagField({
     setList({ state: "reading" });
     void (async () => {
       try {
-        const names = await tagSuggestionsAction(locale);
-        setList(names ? { state: "read", names } : { state: "failed" });
+        const tags = await tagSuggestionsAction(locale);
+        setList(tags ? { state: "read", tags } : { state: "failed" });
       } catch (error) {
         // Not left reading: the field takes what is typed, and the next open
         // asks again. A redirect (to sign-in) goes on.
@@ -174,8 +182,8 @@ export function TagField({
                         <span
                           aria-hidden="true"
                           className={cn(
-                            "size-2.5 flex-none rounded-full",
-                            tagColour[tagTone(one)],
+                            "size-2.5 flex-none rounded-[3px]",
+                            tagDot[toneOf(one)],
                           )}
                         />
                         <span className="min-w-0 truncate">{one}</span>

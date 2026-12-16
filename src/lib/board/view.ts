@@ -38,7 +38,11 @@ function cardView(
   const { tags, dueDate, ...rest } = card;
   return {
     ...rest,
-    tags: tags.map((tag) => ({ ...tag, tone: tagTone(tag.name) })),
+    tags: tags.map(({ id, name, color }) => ({
+      id,
+      name,
+      tone: tagTone(name, color),
+    })),
     due: dueDate
       ? {
           day: dueDate,

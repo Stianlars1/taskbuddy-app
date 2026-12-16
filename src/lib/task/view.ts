@@ -127,7 +127,11 @@ export function taskView(
               : dueState(task.dueDate, today),
         }
       : null,
-    tags: task.tags.map((tag) => ({ ...tag, tone: tagTone(tag.name) })),
+    tags: task.tags.map(({ id, name, color }) => ({
+      id,
+      name,
+      tone: tagTone(name, color),
+    })),
     assignee: task.assignee,
     description,
     text,

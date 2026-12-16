@@ -25,6 +25,23 @@ export const tagColour: Record<TagTone, string> = {
   grey: "bg-tg-grey text-tg-grey-foreground",
 };
 
+/**
+ * A tag's colour as a dot or a swatch, as the design's `.d-*`: the tone's text
+ * colour, which stands out from the card and the menu in both themes (at
+ * least 3:1, `tag-dot-contrast.test.ts`). The chip's own background is too
+ * close to the card in the dark theme to be seen as a dot.
+ */
+export const tagDot: Record<TagTone, string> = {
+  blue: "bg-tg-blue-foreground",
+  teal: "bg-tg-teal-foreground",
+  green: "bg-tg-green-foreground",
+  amber: "bg-tg-amber-foreground",
+  red: "bg-tg-red-foreground",
+  pink: "bg-tg-pink-foreground",
+  violet: "bg-tg-violet-foreground",
+  grey: "bg-tg-grey-foreground",
+};
+
 // How many of the three bars are lit, and in which colour.
 const priorityBars: Record<Priority, { lit: number; colour: string }> = {
   LOW: { lit: 1, colour: "bg-muted-foreground" },

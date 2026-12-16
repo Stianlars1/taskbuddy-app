@@ -30,6 +30,8 @@ type Account = {
   /** How many milliseconds the API takes to tell who the user is. */
   late: number;
   boards: StubBoard[];
+  /** The account's own tags (V6): a card holds them by id. */
+  tags: StubTag[];
   /** How many of the next tasks made are refused with 409 BOARD_CHANGED. */
   heldCreates: number;
   /** While true, reading one task (GET /api/v2/tasks/{id}) fails with 500. */
@@ -76,6 +78,25 @@ type StubCard = {
   }[];
 };
 
+type StubTag = {
+  id: number;
+  name: string;
+  /** One of `tagTones`, or null: the app colours it from its name. */
+  color: string | null;
+};
+
+// The API's tag colours (TagPatch.TONES), the app's `tagTones`.
+const tagTones = [
+  "blue",
+  "teal",
+  "green",
+  "amber",
+  "red",
+  "pink",
+  "violet",
+  "grey",
+];
+
 type StubBoard = {
   id: number;
   name: string;
@@ -98,6 +119,25 @@ const statuses = new Map([
 // How long an account's reads of its tags take (`POST /stub/tags-late`), by
 // e-mail, kept apart from the account's own settings.
 const tagsLate = new Map<string, number>();
+// Whose reads of their tags fail with 500 (`POST /stub/tags`), by e-mail.
+const tagReadsFail = new Map<string, boolean>();
+// What the account's next tag writes (PATCH and DELETE /api/v2/tags/{id}) do
+// instead of their work, by e-mail (`POST /stub/tag-writes`): each is refused
+// with that code (TAG_BUSY: 409, INTERNAL_ERROR: 500), or "away" gets no
+// answer. And how long every tag write takes, and the bodies sent.
+const tagWrites = new Map<
+  string,
+  {
+    fail: string[];
+    ms: number;
+    sent: { method: string; tagId: string; body: unknown }[];
+  }
+>();
+const tagWritesOf = (email: string) => {
+  if (!tagWrites.has(email))
+    tagWrites.set(email, { fail: [], ms: 0, sent: [] });
+  return tagWrites.get(email)!;
+};
 
 // Ids are counted over all accounts, as in a database: another user's board
 // has an id that exists.
@@ -208,7 +248,7 @@ const cardOf = (owner: Account, card: StubCard) => ({
   title: card.title,
   priority: card.priority,
   dueDate: card.dueDate,
-  tags: card.tags,
+  tags: tagsOf(owner, card),
   commentCount: card.commentCount,
   attachmentCount: card.attachmentCount,
   checklist: card.checklist,
@@ -249,7 +289,7 @@ function taskOf(owner: Account, card: StubCard, statusId: number) {
     statusId,
     priority: card.priority,
     dueDate: card.dueDate,
-    tags: card.tags,
+    tags: tagsOf(owner, card),
     boardIds,
     commentCount: card.commentCount,
     attachments: card.attachments,
@@ -414,6 +454,42 @@ function textLine(value: unknown, max: number): string | null {
   const length = Array.from(text).length;
   return length >= 1 && length <= max ? text : null;
 }
+
+/**
+ * Like the API (TagV2Service.idsFor): the account's own tag of that name,
+ * found ignoring case (its stored spelling stays), or a new one as written.
+ */
+function tagFor(account: Account, name: string): { id: number; name: string } {
+  const key = name.toLowerCase();
+  let tag = account.tags.find((one) => one.name.toLowerCase() === key);
+  if (!tag) {
+    tag = { id: nextId(), name, color: null };
+    account.tags.push(tag);
+  }
+  return { id: tag.id, name: tag.name };
+}
+
+/** A card's tags as the API answers them: with the colour. */
+const tagsOf = (owner: Account, card: StubCard) =>
+  card.tags.map(({ id, name }) => ({
+    id,
+    name,
+    color: owner.tags.find((tag) => tag.id === id)?.color ?? null,
+  }));
+
+/** Every card of the account's. */
+const cardsOf = (account: Account) =>
+  account.boards.flatMap((board) => [...board.columns.values()].flat());
+
+/** Like the API (TagSummaryDto): id, name, colour and how many tasks have it. */
+const tagSummaryOf = (account: Account, tag: StubTag) => ({
+  id: tag.id,
+  name: tag.name,
+  color: tag.color,
+  taskCount: cardsOf(account).filter((card) =>
+    card.tags.some(({ id }) => id === tag.id),
+  ).length,
+});
 
 /** Like the API (TaskPatch.date): a real day, from 1970-01-02. */
 function isDueDay(value: unknown): value is string {
@@ -1045,35 +1121,138 @@ async function answer(
     return json(response, 200, {});
   }
 
-  // Like the API (TagV2Service): the tags on the user's own tasks, every
-  // status, by name ignoring case, with how many tasks have each.
+  // Like the API (TagV2Service): every tag of the user's, also one on no task,
+  // by name ignoring case, with how many tasks have each.
   if (request.method === "GET" && url.pathname === "/api/v2/tags") {
     const account = caller(request);
     if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
     if (account.away) return void response.destroy();
     const late = tagsLate.get(account.email) ?? 0;
     if (late > 0) await new Promise((resolve) => setTimeout(resolve, late));
-    const tasks = new Map<string, Set<number>>();
-    for (const board of account.boards) {
-      for (const cards of board.columns.values()) {
-        for (const card of cards) {
-          for (const { name } of card.tags) {
-            tasks.set(name, (tasks.get(name) ?? new Set()).add(card.id));
-          }
-        }
-      }
+    if (tagReadsFail.get(account.email)) {
+      return fail(response, 500, "INTERNAL_ERROR");
     }
     return json(
       response,
       200,
-      [...tasks]
-        .map(([name, ids]) => ({ name, taskCount: ids.size }))
+      account.tags
+        .map((tag) => tagSummaryOf(account, tag))
         .sort(
           (a, b) =>
             a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
             (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
         ),
     );
+  }
+
+  // Not in the API, which makes tags only on a task. Gives the account these
+  // tags, on no task, takes away the ones in `remove` (as a delete in another
+  // tab would), and makes the reads of its tags fail or work again:
+  // { email, tags?: [{ name, color? }], remove?: [name], readFails? }.
+  if (`${request.method} ${request.url}` === "POST /stub/tags") {
+    const body = await readBody(request);
+    const account = accounts.get(String(body.email));
+    if (!account) return refuse(response);
+    for (const { name, color } of (body.tags ?? []) as {
+      name: string;
+      color?: string;
+    }[]) {
+      const { id } = tagFor(account, name);
+      account.tags.find((tag) => tag.id === id)!.color = color ?? null;
+    }
+    for (const name of (body.remove ?? []) as string[]) {
+      const tag = account.tags.find((one) => one.name === name);
+      if (!tag) continue;
+      account.tags = account.tags.filter((one) => one !== tag);
+      for (const card of cardsOf(account)) {
+        card.tags = card.tags.filter(({ id }) => id !== tag.id);
+      }
+    }
+    if (typeof body.readFails === "boolean") {
+      tagReadsFail.set(account.email, body.readFails);
+    }
+    return json(response, 200, account.tags);
+  }
+
+  // Not in the API. The account's next tag writes fail ({ email, fail:
+  // ["TAG_BUSY" | "INTERNAL_ERROR" | "away"], ms? }); answers the writes sent.
+  if (`${request.method} ${request.url}` === "POST /stub/tag-writes") {
+    const body = await readBody(request);
+    const writes = tagWritesOf(String(body.email));
+    if (Array.isArray(body.fail)) writes.fail = body.fail.map(String);
+    if (typeof body.ms === "number") writes.ms = body.ms;
+    return json(response, 200, { sent: writes.sent });
+  }
+
+  // Like the API (TagsV2Controller): rename and recolour, or delete, one of
+  // the user's own tags. Another user's is not found.
+  const tagPath = /^\/api\/v2\/tags\/([^/?]+)$/.exec(url.pathname);
+  if (tagPath && (request.method === "PATCH" || request.method === "DELETE")) {
+    const account = caller(request);
+    if (account === "unauthorized") return fail(response, 401, "UNAUTHORIZED");
+    if (account.away) return void response.destroy();
+    const writes = tagWritesOf(account.email);
+    const text = request.method === "PATCH" ? await readText(request) : "";
+    let body: unknown = null;
+    if (request.method === "PATCH") {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return fail(response, 400, "VALIDATION_FAILED");
+      }
+    }
+    writes.sent.push({ method: request.method, tagId: tagPath[1], body });
+    if (writes.ms > 0)
+      await new Promise((resolve) => setTimeout(resolve, writes.ms));
+    const planned = writes.fail.shift();
+    if (planned === "away") return void response.destroy();
+    if (planned === "TAG_BUSY") return fail(response, 409, "TAG_BUSY");
+    if (planned) return fail(response, 500, planned);
+    const tagId = /^[1-9]\d*$/.test(tagPath[1]) ? Number(tagPath[1]) : 0;
+    const tag = account.tags.find(({ id }) => id === tagId);
+    if (request.method === "DELETE") {
+      if (!tag) return fail(response, 404, "NOT_FOUND");
+      account.tags = account.tags.filter((one) => one !== tag);
+      for (const card of cardsOf(account)) {
+        card.tags = card.tags.filter(({ id }) => id !== tag.id);
+      }
+      response.writeHead(204).end();
+      return;
+    }
+    // Like TagPatch.from: only `name` and `color`, at least one of them.
+    const patch =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : null;
+    const has = (field: string) =>
+      patch !== null && Object.hasOwn(patch, field);
+    const name = has("name") ? textLine(patch!.name, 255) : undefined;
+    const valid =
+      patch !== null &&
+      Object.keys(patch).length > 0 &&
+      Object.keys(patch).every((field) => ["name", "color"].includes(field)) &&
+      name !== null &&
+      (!has("color") ||
+        patch.color === null ||
+        tagTones.includes(patch.color as string));
+    if (!valid) return fail(response, 400, "VALIDATION_FAILED");
+    if (!tag) return fail(response, 404, "NOT_FOUND");
+    if (
+      name !== undefined &&
+      account.tags.some(
+        (one) => one !== tag && one.name.toLowerCase() === name.toLowerCase(),
+      )
+    ) {
+      return fail(response, 409, "TAG_NAME_TAKEN");
+    }
+    if (name !== undefined) {
+      tag.name = name;
+      for (const card of cardsOf(account)) {
+        for (const one of card.tags) if (one.id === tag.id) one.name = name;
+      }
+    }
+    if (has("color")) tag.color = patch!.color as string | null;
+    return json(response, 200, tagSummaryOf(account, tag));
   }
 
   if (await answerChecklist(request, response)) return;
@@ -1252,7 +1431,7 @@ async function answer(
           const key = name.toLowerCase();
           return !seen.has(key) && seen.add(key);
         })
-        .map((name) => ({ id: nextId(), name }));
+        .map((name) => tagFor(account, name));
     }
     return json(response, 200, taskOf(account, card, found.statusId));
   }
@@ -1486,7 +1665,7 @@ async function answer(
         title: String(card.title),
         priority: card.priority ?? null,
         dueDate: card.dueDate ?? null,
-        tags: (card.tags ?? []).map((name) => ({ id: nextId(), name })),
+        tags: (card.tags ?? []).map((name) => tagFor(account, name)),
         commentCount: card.commentCount ?? 0,
         attachmentCount: card.attachments
           ? attachments.length
@@ -1543,6 +1722,7 @@ async function answer(
       tooLargePatches: 0,
       heldMoves: 0,
       patches: [],
+      tags: [],
       // The API makes one on sign-up. Not for an address that starts with
       // "boardless", for a test of a user without boards.
       boards: email.startsWith("boardless-") ? [] : [newBoard("Default", true)],

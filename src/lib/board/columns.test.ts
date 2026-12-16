@@ -73,8 +73,15 @@ describe("tagTone", () => {
     expect(tagTones).toContain(tagTone("Økonomi"));
   });
 
+  it("takes the colour the user chose over the name's", () => {
+    const own = tagTones.find((tone) => tone !== tagTone("Design"))!;
+    expect(tagTone("Design", own)).toBe(own);
+    expect(tagTone("Design", null)).toBe(tagTone("Design"));
+    expect(tagTone("Design", undefined)).toBe(tagTone("Design"));
+  });
+
   it("spreads names over more than one tone", () => {
     const names = ["Design", "Nettside", "Feil", "Support", "Økonomi", "Språk"];
-    expect(new Set(names.map(tagTone)).size).toBeGreaterThan(2);
+    expect(new Set(names.map((name) => tagTone(name))).size).toBeGreaterThan(2);
   });
 });
