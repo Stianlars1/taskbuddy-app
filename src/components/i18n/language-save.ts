@@ -6,8 +6,8 @@ import { useSyncExternalStore } from "react";
 import type { Locale } from "@/i18n/routing";
 import { saveLanguageAction } from "@/server/settings/profile-actions";
 
-// The language chosen in the app, saved on the account as well, so that the
-// next sign-in opens in it on any device. The page changes language at once;
+// The language chosen in the app, saved on the account as well: the API
+// writes its mails in it. The page changes language at once;
 // the save runs beside it and its failure changes nothing on screen, it is
 // only said (Settings › Språk). Kept in the module, not in a component: the
 // page in the other language is a new tree, and this outlives it.

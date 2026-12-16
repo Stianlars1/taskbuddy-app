@@ -10,7 +10,7 @@ import { newAccount, type TestAccount } from "../e2e/support/account";
 import { userMenuButton } from "../e2e/support/shell";
 
 // Settings › Profil against the API on this machine: the names, the language
-// on the account and the next sign-in, and the refusals of a picture. Picture
+// on the account (not read at sign-in), and the refusals of a picture. Picture
 // storage is off locally, so a picture the API can read is answered with a
 // server error after the decode (taskbuddy-api README): the app's "failed".
 
@@ -72,9 +72,9 @@ async function choose(
   await (await chooser).setFiles(file);
 }
 
-/** A device of its own, with no language chosen: a new browser context. */
-async function newDevice(browser: Browser) {
-  const context = await browser.newContext();
+/** A device of its own, in a browser language: a new browser context. */
+async function newDevice(browser: Browser, locale = "en-US") {
+  const context = await browser.newContext({ locale });
   return { context, page: await context.newPage() };
 }
 
@@ -156,21 +156,25 @@ test("the names, the language on the account and the picture's refusals", async 
   await expect(page).toHaveURL("/nb/settings#language");
   await expect.poll(async () => (await me()).language).toBe("nb");
 
-  // Another device, on the sign-in page in its own language: no language of
-  // its own, so the account's opens.
+  // Another device: the sign-in page's language opens, not the account's,
+  // and signing in changes nothing on the account.
   const phone = await newDevice(browser);
   await signInOn(phone.page, account, "/en/sign-in");
-  await expect(phone.page).toHaveURL("/nb");
+  await expect(phone.page).toHaveURL("/en");
+  expect((await me()).language).toBe("nb");
   await phone.context.close();
 
-  // A device that chose English keeps it, and signing in changes nothing.
-  const laptop = await newDevice(browser);
-  await laptop.page.goto("/en/sign-in");
-  await laptop.context.addCookies([
-    { name: "NEXT_LOCALE", value: "en", url: laptop.page.url() },
-  ]);
-  await signInOn(laptop.page, account, "/en/sign-in");
-  await expect(laptop.page).toHaveURL("/en");
-  expect((await me()).language).toBe("nb");
-  await laptop.context.close();
+  // A Norwegian browser on the Norwegian page, with English on the account.
+  await page.goto("/nb/settings#language");
+  const english = page
+    .locator("#language:visible")
+    .getByRole("radio", { name: /^English/ });
+  await expect(english).toContainText(/\d{4}/);
+  await english.click();
+  await expect(page).toHaveURL("/en/settings#language");
+  await expect.poll(async () => (await me()).language).toBe("en");
+  const tablet = await newDevice(browser, "nb-NO");
+  await signInOn(tablet.page, account, "/nb/sign-in");
+  await expect(tablet.page).toHaveURL("/nb");
+  await tablet.context.close();
 });

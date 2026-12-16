@@ -7,13 +7,7 @@ import { fakeJwt } from "@/test/tokens";
 
 import { signInAction, signUpAction } from "./actions";
 
-/** The request's cookies: `deviceLocale` is next-intl's, when the browser has it. */
-const cookieStore = vi.hoisted(() => ({
-  set: vi.fn(),
-  deviceLocale: null as string | null,
-  has: (name: string) =>
-    name === "NEXT_LOCALE" && cookieStore.deviceLocale !== null,
-}));
+const cookieStore = vi.hoisted(() => ({ set: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 
 const fetchMock =
@@ -44,12 +38,6 @@ const session = {
   },
 };
 
-/**
- * The account as `GET /api/v2/me` has it after signing in, or null for an API
- * that does not answer it (503): the sign-in page's language counts then.
- */
-let accountLanguage: "nb" | "en" | null = null;
-
 const me = (language: "nb" | "en") => ({
   firstName,
   lastName,
@@ -61,26 +49,21 @@ const me = (language: "nb" | "en") => ({
   pendingEmail: null,
 });
 
-/** The profile calls after the session, unless a test queued its own answer. */
+/** The language saved on sign-up, unless a test queued its own answer. */
 async function profileAnswer(url: URL | string, init: RequestInit) {
-  if (!String(url).endsWith("/api/v2/me")) throw new TypeError("not mocked");
-  if (init.method === "PATCH") {
-    const { language } = JSON.parse(String(init.body)) as {
-      language: "nb" | "en";
-    };
-    return Response.json(me(language));
+  if (!String(url).endsWith("/api/v2/me") || init.method !== "PATCH") {
+    throw new TypeError("not mocked");
   }
-  return accountLanguage
-    ? Response.json(me(accountLanguage))
-    : new Response("down", { status: 503 });
+  const { language } = JSON.parse(String(init.body)) as {
+    language: "nb" | "en";
+  };
+  return Response.json(me(language));
 }
 
 beforeEach(() => {
   cookieStore.set.mockReset();
-  cookieStore.deviceLocale = null;
   fetchMock.mockReset();
   fetchMock.mockImplementation(profileAnswer);
-  accountLanguage = null;
   error.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("API_BASE_URL", "https://api.example.test");
@@ -374,8 +357,8 @@ describe("the reCAPTCHA check on sign-up", () => {
     vi.stubEnv("RECAPTCHA_SECRET_KEY", undefined);
     apiAccepts();
     expect(await destination(signInAction({}, form(signInFields)))).toBe("/en");
-    // The session, and the profile for its language: no check.
-    expect(authCalls()).toHaveLength(1);
+    // The session alone: no check.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -383,68 +366,27 @@ describe("the language after signing in", () => {
   const signIn = (fields: Record<string, string>) =>
     destination(signInAction({}, form({ ...signInFields, ...fields })));
 
-  it("is the account's on a device without one of its own", async () => {
-    accountLanguage = "nb";
-    apiAccepts();
-    expect(await signIn({ locale: "en" })).toBe("/nb");
-    const [url, init] = fetchMock.mock.lastCall!;
-    expect(String(url)).toBe("https://api.example.test/api/v2/me");
-    expect(new Headers(init.headers).get("authorization")).toBe(
-      `Bearer ${session.accessToken}`,
+  it("is the sign-in page's, and the account is neither asked nor changed", async () => {
+    for (const locale of ["nb", "en"]) {
+      apiAccepts();
+      expect(await signIn({ locale })).toBe(`/${locale}`);
+    }
+    // The two sessions, nothing about the profile.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain(
+      "https://api.example.test/api/v2/me",
     );
   });
 
-  it("is the address's when it named the start page", async () => {
-    accountLanguage = "nb";
+  it("is the address's when it named a page, the start page too", async () => {
+    apiAccepts();
+    expect(await signIn({ locale: "nb", next: "/en/settings#language" })).toBe(
+      "/en/settings#language",
+    );
     apiAccepts();
     expect(await signIn({ locale: "nb", next: "/en?from=mail" })).toBe(
       "/en?from=mail",
     );
-    // Not asked: the address decides.
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("is the sign-in page's on a device that has a language", async () => {
-    // An account from the old app: its language is often one nobody chose.
-    accountLanguage = "en";
-    cookieStore.deviceLocale = "nb";
-    apiAccepts();
-    expect(await signIn({ locale: "nb" })).toBe("/nb");
-    // Not asked, and nothing written: the device decides.
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("writes nothing to the account", async () => {
-    accountLanguage = "nb";
-    apiAccepts();
-    await signIn({ locale: "en" });
-    const methods = fetchMock.mock.calls.map(([, init]) => init.method);
-    expect(methods).not.toContain("PATCH");
-  });
-
-  it("is the page's when the address named a page", async () => {
-    accountLanguage = "nb";
-    apiAccepts();
-    expect(await signIn({ locale: "en", next: "/en/settings#language" })).toBe(
-      "/en/settings#language",
-    );
-    // Not asked: the address decides.
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("is the sign-in page's when the API does not say", async () => {
-    apiAccepts();
-    expect(await signIn({ locale: "nb" })).toBe("/nb");
-    expect(error).toHaveBeenCalledTimes(1);
-    expect(inspect(error.mock.calls)).not.toContain(session.accessToken);
-  });
-
-  it("is the sign-in page's when the API is too slow to say", async () => {
-    const timeout = vi.spyOn(AbortSignal, "timeout");
-    apiAccepts();
-    fetchMock.mockRejectedValueOnce(new DOMException("late", "TimeoutError"));
-    expect(await signIn({ locale: "nb" })).toBe("/nb");
-    expect(timeout).toHaveBeenLastCalledWith(3_000);
   });
 });
 

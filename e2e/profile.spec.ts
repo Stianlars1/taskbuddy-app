@@ -467,10 +467,7 @@ test.describe("Settings › Profil", () => {
 });
 
 test.describe("the language on the account", () => {
-  test("is saved from Settings, and opens on a device without its own", async ({
-    page,
-    browser,
-  }) => {
+  test("is saved from Settings", async ({ page }) => {
     const account = await existingAccount(page.request);
     await signIn(page, account);
     await page.goto("/en/settings#language");
@@ -482,42 +479,52 @@ test.describe("the language on the account", () => {
     expect((await profileInStub(page.request, account)).patches).toEqual([
       { language: "nb" },
     ]);
+  });
 
-    /** Signs in on the English sign-in page; answers where it went. */
-    const signInOn = async (device: Page, path = "/en/sign-in") => {
-      await device.goto(path);
-      await device.getByRole("textbox", { name: "E-mail" }).fill(account.email);
+  for (const [browserLocale, signInPage, saved, lands] of [
+    // A browser in Norwegian on the Norwegian page sets no cookie: an
+    // account from the old app, in English, must not decide.
+    ["nb-NO", "/nb/sign-in", "en", "/nb"],
+    ["en-US", "/en/sign-in", "nb", "/en"],
+  ] as const) {
+    test(`after sign-in on ${signInPage} in a ${browserLocale} browser is the page's, with "${saved}" on the account`, async ({
+      browser,
+      request,
+    }) => {
+      const account = await existingAccount(request);
+      await profileInStub(request, account, { language: saved });
+      const context = await browser.newContext({ locale: browserLocale });
+      const device = await context.newPage();
+      await device.goto(signInPage);
+      const nb = signInPage.startsWith("/nb");
       await device
-        .getByRole("textbox", { name: "Password" })
+        .getByRole("textbox", { name: nb ? "E-post" : "E-mail" })
+        .fill(account.email);
+      await device
+        .getByRole("textbox", { name: nb ? "Passord" : "Password" })
         .fill(account.password);
-      await device.getByRole("button", { name: "Sign in" }).click();
-    };
+      await device
+        .getByRole("button", { name: nb ? "Logg inn" : "Sign in" })
+        .click();
+      await expect(device).toHaveURL(lands);
+      // Signing in wrote nothing to the account.
+      const profile = await profileInStub(request, account);
+      expect(profile.language).toBe(saved);
+      expect(profile.patches).toEqual([]);
+      await context.close();
+    });
+  }
 
-    // Another device, in its own language (English): it has none chosen, so
-    // the account's opens.
-    const other = await browser.newContext();
-    const phone = await other.newPage();
-    await signInOn(phone);
-    await expect(phone).toHaveURL("/nb");
-    // A link to a page keeps its language.
-    await other.clearCookies();
-    await phone.goto("/en/settings");
-    await expect(phone).toHaveURL("/en/sign-in?next=%2Fen%2Fsettings");
-    await signInOn(phone, "/en/sign-in?next=%2Fen%2Fsettings");
-    await expect(phone).toHaveURL("/en/settings");
-
-    // A device where English was chosen keeps it.
-    await other.clearCookies();
-    await other.addCookies([
-      { name: "NEXT_LOCALE", value: "en", url: phone.url() },
-    ]);
-    await signInOn(phone);
-    await expect(phone).toHaveURL("/en");
-    // Signing in wrote nothing to the account.
-    expect((await profileInStub(page.request, account)).patches).toHaveLength(
-      1,
-    );
-    await other.close();
+  test("after sign-in is the language of the page the address named", async ({
+    page,
+  }) => {
+    const account = await existingAccount(page.request);
+    await page.goto("/nb/settings");
+    await expect(page).toHaveURL("/nb/sign-in?next=%2Fnb%2Fsettings");
+    await page.getByRole("textbox", { name: "E-post" }).fill(account.email);
+    await page.getByRole("textbox", { name: "Passord" }).fill(account.password);
+    await page.getByRole("button", { name: "Logg inn" }).click();
+    await expect(page).toHaveURL("/nb/settings");
   });
 
   test("is saved from the user menu", async ({ page }) => {

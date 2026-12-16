@@ -165,9 +165,9 @@ export async function readProfileAction(locale: string): Promise<ProfileRead> {
 }
 
 /**
- * Saves the language on the account (`PATCH /api/v2/me`), so that the next
- * sign-in, on any device, opens in it. The page has already changed language:
- * a failure changes nothing on screen.
+ * Saves the language on the account (`PATCH /api/v2/me`): the API writes its
+ * mails in it. The page has already changed language: a failure changes
+ * nothing on screen.
  */
 export async function saveLanguageAction(
   language: string,

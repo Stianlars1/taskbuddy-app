@@ -19,7 +19,7 @@ import {
 
 import { type Session, signIn, signUp } from "../api/auth";
 import { isApiError } from "../api/errors";
-import { getMe, patchMe } from "../api/me";
+import { patchMe } from "../api/me";
 import { verifyRecaptcha } from "../recaptcha/verify";
 import { writeSessionCookies } from "../session/cookies";
 import { clearSavedZone } from "../zone/cookies";
@@ -63,68 +63,27 @@ function formLocale(data: FormData): Locale {
   return hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
 }
 
-/** How long sign-in waits for the account's language before it goes on. */
-const languageTimeoutMs = 3_000;
-
-/** The language saved on the account, or null when the API does not say. */
-async function accountLanguage(accessToken: string): Promise<Locale | null> {
-  try {
-    return (await getMe(accessToken, { timeoutMs: languageTimeoutMs }))
-      .language;
-  } catch (error) {
-    if (!isApiError(error)) throw error;
-    // The message names the kind and the status, not the token.
-    console.error(`Signed in without the account's language. ${error.message}`);
-    return null;
-  }
-}
-
 /**
- * next-intl's cookie (src/i18n/routing.ts): there when this browser chose a
- * language, or visited a page in one other than its own.
+ * Where to go after signing in or up: the page the user was on the way to
+ * (`next`), else the start page in the sign-in page's language. The account's
+ * language is not asked: an account from the old app often has one nobody
+ * chose, and a Norwegian browser on /nb/sign-in has no other sign of its own.
  */
-const localeCookie = "NEXT_LOCALE";
-
-/**
- * Where to go after signing in. A language the user has on this device wins:
- * the page they were on the way to (`next`, the start page too) keeps the
- * language of the address they opened, and with next-intl's cookie the start
- * page opens in the sign-in page's language. Only without either does the
- * account's language apply (a new device), and the sign-in page's when the
- * account's cannot be read. Nothing is written to the account.
- */
-async function destination(
-  session: Session,
-  data: FormData,
-  store: Awaited<ReturnType<typeof cookies>>,
-  language: Locale | undefined,
-): Promise<string> {
+function destination(data: FormData): string {
   // Decided here in every case: the browser only goes where it is told.
-  const next = safeNext(data.get("next"));
-  if (next) return next;
-  const locale =
-    language ??
-    (store.has(localeCookie)
-      ? null
-      : await accountLanguage(session.accessToken)) ??
-    formLocale(data);
-  return `/${locale}`;
+  return safeNext(data.get("next")) ?? `/${formLocale(data)}`;
 }
 
-/**
- * Throws when it ends in a redirect, so not inside a `try`. `language` is the
- * account's when it is known already (just signed up).
- */
+/** Throws when it ends in a redirect, so not inside a `try`. */
 async function enterApp(
   session: Session,
   data: FormData,
-  language?: Locale,
 ): Promise<{ goTo: string }> {
   const store = await cookies();
   writeSessionCookies(store, session);
   // A zone saved for whoever was signed in before (src/server/zone).
   clearSavedZone(store);
-  const goTo = await destination(session, data, store, language);
+  const goTo = destination(data);
   // Next drops a redirect when the visitor navigates before it arrives, and the
   // router would keep the document, with Google's script in it.
   if (data.has(scriptField)) return { goTo };
@@ -188,14 +147,13 @@ export async function signUpAction(
   } catch (error) {
     return { alert: alertFor(error), values };
   }
-  // The language the account was made in is its language: the next sign-in,
-  // on any device, opens in it. The account exists either way.
-  const language = formLocale(data);
+  // The language the account was made in is its language (mails, and the
+  // app's own choice later). The account exists either way.
   try {
-    await patchMe(session.accessToken, { language });
+    await patchMe(session.accessToken, { language: formLocale(data) });
   } catch (error) {
     if (!isApiError(error)) throw error;
     console.error(`Signed up without saving the language. ${error.message}`);
   }
-  return enterApp(session, data, language);
+  return enterApp(session, data);
 }

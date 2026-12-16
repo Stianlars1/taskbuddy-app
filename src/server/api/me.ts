@@ -30,15 +30,11 @@ const meSchema = z.object({
 export type Me = z.output<typeof meSchema>;
 
 /** The signed-in user (`GET /api/v2/me`). */
-export function getMe(
-  accessToken: string,
-  options: { timeoutMs?: number } = {},
-): Promise<Me> {
+export function getMe(accessToken: string): Promise<Me> {
   return apiRequest({
     path: "/api/v2/me",
     token: accessToken,
     schema: meSchema,
-    timeoutMs: options.timeoutMs,
   });
 }
 

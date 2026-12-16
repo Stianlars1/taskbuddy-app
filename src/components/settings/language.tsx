@@ -25,7 +25,7 @@ const order: Locale[] = ["nb", "en"];
  * The language of the app: the same page in the other language, as the user
  * menu does it (the URL's locale, and next-intl's NEXT_LOCALE cookie). Each
  * shows today's date in it, so the choice shows what changes. The choice is
- * saved on the account as well, for the next sign-in; when that fails, the
+ * saved on the account as well, for the API's mails; when that fails, the
  * page stays in the chosen language and says so.
  */
 export function Language({
