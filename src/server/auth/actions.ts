@@ -4,7 +4,7 @@ import { hasLocale } from "next-intl";
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 
-import { routing } from "@/i18n/routing";
+import { type Locale, routing } from "@/i18n/routing";
 import {
   type AuthAlert,
   type AuthFormState,
@@ -19,6 +19,7 @@ import {
 
 import { type Session, signIn, signUp } from "../api/auth";
 import { isApiError } from "../api/errors";
+import { getMe, patchMe } from "../api/me";
 import { verifyRecaptcha } from "../recaptcha/verify";
 import { writeSessionCookies } from "../session/cookies";
 import { clearSavedZone } from "../zone/cookies";
@@ -57,19 +58,65 @@ function alertFor(error: unknown): AuthAlert {
   return { kind: "unavailable" };
 }
 
-/** Throws when it ends in a redirect, so not inside a `try`. */
+function formLocale(data: FormData): Locale {
+  const locale = data.get("locale");
+  return hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
+}
+
+/** How long sign-in waits for the account's language before it goes on. */
+const languageTimeoutMs = 3_000;
+
+/** The language saved on the account, or null when the API does not say. */
+async function accountLanguage(accessToken: string): Promise<Locale | null> {
+  try {
+    return (await getMe(accessToken, { timeoutMs: languageTimeoutMs }))
+      .language;
+  } catch (error) {
+    if (!isApiError(error)) throw error;
+    // The message names the kind and the status, not the token.
+    console.error(`Signed in without the account's language. ${error.message}`);
+    return null;
+  }
+}
+
+/** "/nb" or "/en/?x=1": the start page, which names no page of its own. */
+const homePattern = /^\/(?:en|nb)\/?(?=$|[?#])/;
+
+/**
+ * Where to go after signing in. A page the user was on the way to (`next`)
+ * keeps its language: it was in the address they opened. Otherwise the start
+ * page opens in the account's language, from any device; in the sign-in
+ * page's own when the account's cannot be read.
+ */
+async function destination(
+  session: Session,
+  data: FormData,
+  language: Locale | undefined,
+): Promise<string> {
+  // Decided here in every case: the browser only goes where it is told.
+  const next = safeNext(data.get("next"));
+  if (next && !homePattern.test(next)) return next;
+  const locale =
+    language ??
+    (await accountLanguage(session.accessToken)) ??
+    formLocale(data);
+  return next ? next.replace(homePattern, `/${locale}`) : `/${locale}`;
+}
+
+/**
+ * Throws when it ends in a redirect, so not inside a `try`. `language` is the
+ * account's when it is known already (just signed up).
+ */
 async function enterApp(
   session: Session,
   data: FormData,
+  language?: Locale,
 ): Promise<{ goTo: string }> {
   const store = await cookies();
   writeSessionCookies(store, session);
   // A zone saved for whoever was signed in before (src/server/zone).
   clearSavedZone(store);
-  const locale = data.get("locale");
-  const home = `/${hasLocale(routing.locales, locale) ? locale : routing.defaultLocale}`;
-  // Decided here in both cases: the browser only goes where it is told.
-  const goTo = safeNext(data.get("next")) ?? home;
+  const goTo = await destination(session, data, language);
   // Next drops a redirect when the visitor navigates before it arrives, and the
   // router would keep the document, with Google's script in it.
   if (data.has(scriptField)) return { goTo };
@@ -133,5 +180,14 @@ export async function signUpAction(
   } catch (error) {
     return { alert: alertFor(error), values };
   }
-  return enterApp(session, data);
+  // The language the account was made in is its language: the next sign-in,
+  // on any device, opens in it. The account exists either way.
+  const language = formLocale(data);
+  try {
+    await patchMe(session.accessToken, { language });
+  } catch (error) {
+    if (!isApiError(error)) throw error;
+    console.error(`Signed up without saving the language. ${error.message}`);
+  }
+  return enterApp(session, data, language);
 }

@@ -4,6 +4,14 @@ import createNextIntlPlugin from "next-intl/plugin";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  experimental: {
+    serverActions: {
+      // A profile picture is sent through a server action: at most 4 MB
+      // (`maxPictureBytes` in src/lib/profile/picture.ts) and the form's
+      // framing. Vercel takes no more than 4.5 MB in a request either way.
+      bodySizeLimit: "4.2mb",
+    },
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

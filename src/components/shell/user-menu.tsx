@@ -8,7 +8,7 @@ import {
   ThemeOptions,
   type ThemeToggleLabels,
 } from "@/components/theme/theme-toggle";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,8 +35,16 @@ export type UserMenuTexts = {
   theme: ThemeToggleLabels;
 };
 
-/** What the menu shows of the user. No picture: see `SidebarUser`. */
-export type Identity = { name: string; email: string; initials: string };
+/**
+ * What the menu shows of the user. `picture` is a signed link for 7 days, or
+ * null: initials then (see `SidebarUser`).
+ */
+export type Identity = {
+  name: string;
+  email: string;
+  initials: string;
+  picture: string | null;
+};
 
 /**
  * The button at the foot of the sidebar and its menu: who is signed in, the
@@ -67,6 +75,11 @@ export function UserMenu({
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <Avatar aria-hidden="true">
+                {user?.picture && (
+                  // Shown when it has loaded; until then, or when it does not
+                  // load, the initials.
+                  <AvatarImage src={user.picture} alt="" />
+                )}
                 <AvatarFallback className="bg-primary text-xs font-medium text-primary-foreground">
                   {user?.initials || <CircleUser />}
                 </AvatarFallback>
@@ -103,7 +116,7 @@ export function UserMenu({
                 <DropdownMenuSeparator />
               </>
             )}
-            <LanguageOptions label={texts.language} />
+            <LanguageOptions label={texts.language} saveOnAccount />
             <DropdownMenuSeparator />
             <ThemeOptions labels={texts.theme} titled />
             <DropdownMenuSeparator />

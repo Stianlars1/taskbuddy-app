@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import type { Locale } from "@/i18n/routing";
 
+import { getMe, type Me } from "../api/me";
 import { type BasicUser, getBasicUser } from "../api/user";
 import { withAccessToken } from "./with-access-token";
 
@@ -23,4 +24,12 @@ import { withAccessToken } from "./with-access-token";
  */
 export const getCurrentUser = cache((locale?: Locale): Promise<BasicUser> =>
   withAccessToken(getBasicUser, locale),
+);
+
+/**
+ * The signed-in user as `GET /api/v2/me` has them: the name, the language and
+ * a signed link to the picture. The same rules as `getCurrentUser`.
+ */
+export const getCurrentMe = cache((locale?: Locale): Promise<Me> =>
+  withAccessToken(getMe, locale),
 );

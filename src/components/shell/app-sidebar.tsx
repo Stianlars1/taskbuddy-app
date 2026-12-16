@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { initials } from "@/lib/initials";
 import { isApiError } from "@/server/api/errors";
 import { getMyBoards } from "@/server/boards/my-boards";
-import { getCurrentUser } from "@/server/session/current-user";
+import { getCurrentMe } from "@/server/session/current-user";
 
 import {
   BoardLinks,
@@ -154,9 +154,10 @@ function UserSkeleton() {
 }
 
 /**
- * Reads the session, so it sits inside a <Suspense>. The API also has an
- * address of a picture: it is not passed on, since the browser would load it
- * from whatever host it names. Initials stand in for it.
+ * Reads the session, so it sits inside a <Suspense>. The picture is the API's
+ * signed link (`/api/v2/me`), valid for 7 days; initials stand in for it when
+ * there is none or it does not load. Settings › Profil refreshes the page
+ * after a change, which reads it again.
  *
  * When the API is away the menu is shown without the user, so that the shell
  * stays and the page can say what is wrong (error.tsx). A user the API does
@@ -165,11 +166,12 @@ function UserSkeleton() {
 export async function SidebarUser({ texts }: { texts: UserMenuTexts }) {
   let user: Identity | null = null;
   try {
-    const { firstName, lastName, email } = await getCurrentUser();
+    const { firstName, lastName, email, pictureUrl } = await getCurrentMe();
     user = {
       name: `${firstName} ${lastName}`.trim() || email,
       email,
       initials: initials({ firstName, lastName, email }),
+      picture: pictureUrl,
     };
   } catch (error) {
     unstable_rethrow(error);

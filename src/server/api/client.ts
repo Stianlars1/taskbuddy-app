@@ -18,6 +18,8 @@ type ApiRequest<Schema extends z.ZodType> = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Sent as JSON. */
   body?: unknown;
+  /** Sent as they are, in place of `body`: a picture's bytes. */
+  bytes?: { data: Uint8Array<ArrayBuffer>; contentType: string };
   /** Access token, sent as a Bearer token. */
   token?: string;
   /** The shape a 2xx answer must have. An empty 204 is read as `null`. */
@@ -152,6 +154,7 @@ export async function apiRequest<Schema extends z.ZodType>({
   path,
   method = "GET",
   body,
+  bytes,
   token,
   schema,
   timeoutMs: timeout = timeoutMs,
@@ -162,6 +165,7 @@ export async function apiRequest<Schema extends z.ZodType>({
 
   const headers = new Headers({ accept: "application/json" });
   if (body !== undefined) headers.set("content-type", "application/json");
+  if (bytes) headers.set("content-type", bytes.contentType);
   if (token !== undefined) {
     // It comes from a cookie and can hold anything. `Headers` would refuse it
     // with an error that repeats the token.
@@ -174,7 +178,11 @@ export async function apiRequest<Schema extends z.ZodType>({
     response = await fetch(url, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: bytes
+        ? bytes.data
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(timeout),

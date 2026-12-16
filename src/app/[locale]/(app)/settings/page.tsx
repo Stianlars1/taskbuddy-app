@@ -11,6 +11,10 @@ import { Appearance } from "@/components/settings/appearance";
 import { Language } from "@/components/settings/language";
 import { PasswordSetting } from "@/components/settings/password";
 import {
+  ProfileSetting,
+  ProfileUnavailable,
+} from "@/components/settings/profile";
+import {
   SettingsCard,
   SettingsSectionBlock,
   SoonCard,
@@ -24,8 +28,10 @@ import { TimeZoneSetting } from "@/components/settings/time-zone";
 import type { KnownZone } from "@/components/zone/zone-state";
 import { routing } from "@/i18n/routing";
 import { formatLongDay, todayIn } from "@/lib/date/calendar";
+import type { Profile } from "@/lib/profile/profile";
 import { isTimeZone } from "@/lib/zone/zone";
 import { isApiError } from "@/server/api/errors";
+import { getMe } from "@/server/api/me";
 import { getTimeZone } from "@/server/api/time-zone";
 import { withAccessToken } from "@/server/session/with-access-token";
 import { readZoneCookies } from "@/server/zone/cookies";
@@ -43,8 +49,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Settings, as the design's frame `Innstillinger`: a nav to the sections and
-// the sections, each its heading beside its card. Profil and Tagger are filled
-// by later changes and say so. Everything outside the
+// the sections, each its heading beside its card. Tagger is filled by a later
+// change and says so. Everything outside the
 // <Suspense> boundaries is made when the app is built: nothing about a user
 // may be put there.
 export default async function SettingsPage() {
@@ -60,7 +66,7 @@ export default async function SettingsPage() {
     title: titles[name],
     description: t(`${name}.description`),
   });
-  const soon = (name: "profile" | "tags") => (
+  const soon = (name: "tags") => (
     <SoonCard badge={t("soon")} text={t(`${name}.soon`)} />
   );
 
@@ -80,6 +86,8 @@ export default async function SettingsPage() {
         <NextIntlClientProvider
           messages={{
             Settings: {
+              profile: messages.profile,
+              language: messages.language,
               timeZone: messages.timeZone,
               password: messages.password,
               account: messages.account,
@@ -88,7 +96,9 @@ export default async function SettingsPage() {
         >
           <div className="min-w-0">
             <SettingsSectionBlock {...section("profile")}>
-              {soon("profile")}
+              <Suspense fallback={<ProfileUnavailable text={t("loading")} />}>
+                <ProfileWithData unavailable={t("profile.unavailable")} />
+              </Suspense>
             </SettingsSectionBlock>
             <SettingsSectionBlock {...section("password")}>
               <PasswordSetting />
@@ -137,6 +147,30 @@ export default async function SettingsPage() {
         </NextIntlClientProvider>
       </div>
     </div>
+  );
+}
+
+/**
+ * The profile as the API has it. When the API cannot answer there is nothing
+ * to change: the section says so, and the rest of the page stays.
+ */
+async function ProfileWithData({ unavailable }: { unavailable: string }) {
+  await connection();
+  let profile: Profile | null = null;
+  try {
+    const { firstName, lastName, email, pictureUrl } =
+      await withAccessToken(getMe);
+    profile = { firstName, lastName, email, pictureUrl };
+  } catch (error) {
+    unstable_rethrow(error);
+    if (!isApiError(error)) throw error;
+    // The message names the kind and the status, not the token.
+    console.error(`Settings are shown without the profile. ${error.message}`);
+  }
+  return profile ? (
+    <ProfileSetting initial={profile} />
+  ) : (
+    <ProfileUnavailable text={unavailable} />
   );
 }
 
