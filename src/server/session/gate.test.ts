@@ -118,6 +118,7 @@ async function visit(
     rewrittenTo: response.headers.get("x-middleware-rewrite"),
     forwardedCookie: response.headers.get("x-middleware-request-cookie"),
     cacheControl: response.headers.get("cache-control"),
+    referrerPolicy: response.headers.get("referrer-policy"),
     /** Session cookies on the response: name -> value, "" when deleted. */
     session: Object.fromEntries(
       response.cookies
@@ -222,26 +223,30 @@ describe("a protected page", () => {
   });
 });
 
-describe.each(["/en/sign-in", "/nb/sign-in", "/en/sign-up", "/nb/sign-up"])(
-  "the auth page %s",
-  (page) => {
-    const home = page.slice(0, 3);
+describe.each([
+  "/en/sign-in",
+  "/nb/sign-in",
+  "/en/sign-up",
+  "/nb/sign-up",
+  "/en/forgot-password",
+  "/nb/forgot-password",
+])("the auth page %s", (page) => {
+  const home = page.slice(0, 3);
 
-    it("is shown without a session", async () => {
-      const result = await visit(page);
-      expect(result).toMatchObject({ continues: true, redirectedTo: null });
-      expect(result.session).toEqual({});
-      expect(api.calls).toEqual([]);
-    });
+  it("is shown without a session", async () => {
+    const result = await visit(page);
+    expect(result).toMatchObject({ continues: true, redirectedTo: null });
+    expect(result.session).toEqual({});
+    expect(api.calls).toEqual([]);
+  });
 
-    it("sends a signed-in user into the app", async () => {
-      const result = await visit(page, { access: "good-access" });
-      expect(result.redirectedTo).toBe(home);
-      expect(result.session).toEqual({});
-      expect(api.calls).toEqual(["/api/user/basic"]);
-    });
-  },
-);
+  it("sends a signed-in user into the app", async () => {
+    const result = await visit(page, { access: "good-access" });
+    expect(result.redirectedTo).toBe(home);
+    expect(result.session).toEqual({});
+    expect(api.calls).toEqual(["/api/user/basic"]);
+  });
+});
 
 describe("an auth page with cookies", () => {
   it.each([
@@ -523,6 +528,90 @@ describe("the address that signs out", () => {
 
   it("is not where anyone is sent after signing in", async () => {
     const result = await visit("/en/sign-in?next=/en/sign-out", {
+      access: "good-access",
+    });
+    expect(result.redirectedTo).toBe("/en");
+  });
+});
+
+describe("the page of a reset link", () => {
+  const token = "3f1c9a5e-7b2d-4c8e-9f10-2a3b4c5d6e7f";
+
+  it("moves the token from the address into a cookie of its own", async () => {
+    const result = await visit(`/en/reset-password?token=${token}&x=1`);
+    expect(result).toMatchObject({
+      status: 303,
+      redirectedTo: "/en/reset-password?x=1",
+      referrerPolicy: "no-referrer",
+      cacheControl: "private, no-store",
+      session: { tb_reset: token },
+    });
+    expect(api.calls).toEqual([]);
+  });
+
+  it.each([
+    ["no value", "token="],
+    ["one that is no token", "token=%3Cscript%3E"],
+    ["a very long one", `token=${"a".repeat(129)}`],
+    ["two", `token=${token}&token=${token}`],
+  ])("drops a kept token for an address with %s", async (_, query) => {
+    const result = await visit(`/nb/reset-password?${query}`);
+    expect(result).toMatchObject({
+      status: 303,
+      redirectedTo: "/nb/reset-password",
+      session: { tb_reset: "" },
+    });
+  });
+
+  it("keeps the token in the address next-intl adds a locale to", async () => {
+    const result = await visit(`/reset-password?token=${token}`);
+    expect(result).toMatchObject({
+      redirectedTo: `/en/reset-password?token=${token}`,
+      referrerPolicy: "no-referrer",
+    });
+  });
+
+  it.each([
+    ["signed out", `tb_reset=${token}`],
+    ["signed in", `tb_reset=${token}; tb_access=good-access; tb_refresh=x`],
+    ["with only a refresh cookie", `tb_reset=${token}; tb_refresh=x`],
+  ])(
+    "shows the form with a kept token, %s, and asks the API nothing",
+    async (_, cookie) => {
+      const result = await visit("/en/reset-password", {}, "GET", { cookie });
+      expect(result).toMatchObject({
+        continues: true,
+        redirectedTo: null,
+        rewrittenTo: null,
+        referrerPolicy: "same-origin",
+        session: {},
+      });
+      expect(api.calls).toEqual([]);
+    },
+  );
+
+  it("shows the page that says the link does not work without one", async () => {
+    const result = await visit("/nb/reset-password/", {
+      access: "good-access",
+    });
+    expect(result).toMatchObject({
+      redirectedTo: null,
+      rewrittenTo: "http://localhost:3210/nb/reset-password/no-link",
+      referrerPolicy: "same-origin",
+      session: {},
+    });
+    expect(api.calls).toEqual([]);
+  });
+
+  it("lets the form's action through without a token, to say so itself", async () => {
+    const result = await visit("/en/reset-password", {}, "POST", {
+      "next-action": "abc",
+    });
+    expect(result).toMatchObject({ continues: true, rewrittenTo: null });
+  });
+
+  it("is not where anyone is sent after signing in", async () => {
+    const result = await visit("/en/sign-in?next=/en/reset-password", {
       access: "good-access",
     });
     expect(result.redirectedTo).toBe("/en");
