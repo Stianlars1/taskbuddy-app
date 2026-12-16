@@ -12,6 +12,7 @@ import { Language } from "@/components/settings/language";
 import { PasswordSetting } from "@/components/settings/password";
 import {
   ProfileSetting,
+  ProfileLoading,
   ProfileUnavailable,
 } from "@/components/settings/profile";
 import {
@@ -96,7 +97,7 @@ export default async function SettingsPage() {
         >
           <div className="min-w-0">
             <SettingsSectionBlock {...section("profile")}>
-              <Suspense fallback={<ProfileUnavailable text={t("loading")} />}>
+              <Suspense fallback={<ProfileLoading text={t("loading")} />}>
                 <ProfileWithData unavailable={t("profile.unavailable")} />
               </Suspense>
             </SettingsSectionBlock>

@@ -394,12 +394,14 @@ describe("the language after signing in", () => {
     );
   });
 
-  it("is the account's on the start page the user was going to", async () => {
+  it("is the address's when it named the start page", async () => {
     accountLanguage = "nb";
     apiAccepts();
-    expect(await signIn({ locale: "en", next: "/en?from=mail" })).toBe(
-      "/nb?from=mail",
+    expect(await signIn({ locale: "nb", next: "/en?from=mail" })).toBe(
+      "/en?from=mail",
     );
+    // Not asked: the address decides.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("is the sign-in page's on a device that has a language", async () => {
@@ -408,13 +410,8 @@ describe("the language after signing in", () => {
     cookieStore.deviceLocale = "nb";
     apiAccepts();
     expect(await signIn({ locale: "nb" })).toBe("/nb");
-    apiAccepts();
-    expect(await signIn({ locale: "nb", next: "/nb?from=mail" })).toBe(
-      "/nb?from=mail",
-    );
     // Not asked, and nothing written: the device decides.
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(authCalls()).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("writes nothing to the account", async () => {

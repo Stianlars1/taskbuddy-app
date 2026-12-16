@@ -212,6 +212,18 @@ export function ProfileSetting({ initial }: { initial: Profile }) {
   );
 }
 
+/**
+ * Until the profile has come: said where it will be, not announced. It is on
+ * every visit for a moment, and a status would be read out each time.
+ */
+export function ProfileLoading({ text }: { text: string }) {
+  return (
+    <SettingsCard>
+      <p className="text-sm text-muted-foreground">{text}</p>
+    </SettingsCard>
+  );
+}
+
 /** When the API could not say who the user is: no form to fill in. */
 export function ProfileUnavailable({ text }: { text: string }) {
   return (

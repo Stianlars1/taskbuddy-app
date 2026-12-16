@@ -79,9 +79,6 @@ async function accountLanguage(accessToken: string): Promise<Locale | null> {
   }
 }
 
-/** "/nb" or "/en/?x=1": the start page, which names no page of its own. */
-const homePattern = /^\/(?:en|nb)\/?(?=$|[?#])/;
-
 /**
  * next-intl's cookie (src/i18n/routing.ts): there when this browser chose a
  * language, or visited a page in one other than its own.
@@ -90,11 +87,11 @@ const localeCookie = "NEXT_LOCALE";
 
 /**
  * Where to go after signing in. A language the user has on this device wins:
- * a page they were on the way to (`next`) keeps the language of the address
- * they opened, and with next-intl's cookie the start page opens in the
- * sign-in page's language. Only without either does the account's language
- * apply (a new device), and the sign-in page's when the account's cannot be
- * read. Nothing is written to the account.
+ * the page they were on the way to (`next`, the start page too) keeps the
+ * language of the address they opened, and with next-intl's cookie the start
+ * page opens in the sign-in page's language. Only without either does the
+ * account's language apply (a new device), and the sign-in page's when the
+ * account's cannot be read. Nothing is written to the account.
  */
 async function destination(
   session: Session,
@@ -104,14 +101,14 @@ async function destination(
 ): Promise<string> {
   // Decided here in every case: the browser only goes where it is told.
   const next = safeNext(data.get("next"));
-  if (next && !homePattern.test(next)) return next;
+  if (next) return next;
   const locale =
     language ??
     (store.has(localeCookie)
       ? null
       : await accountLanguage(session.accessToken)) ??
     formLocale(data);
-  return next ? next.replace(homePattern, `/${locale}`) : `/${locale}`;
+  return `/${locale}`;
 }
 
 /**
