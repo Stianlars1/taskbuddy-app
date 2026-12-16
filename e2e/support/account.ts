@@ -230,6 +230,8 @@ export type ProfileInStub = {
   language: "nb" | "en";
   /** The bodies of `PATCH /api/v2/me`, oldest first. */
   patches: unknown[];
+  /** How many times the app read `GET /api/v2/me`. */
+  meReads: number;
   /** Each picture that reached the stub, oldest first. */
   uploads: {
     contentType: string;

@@ -1004,6 +1004,8 @@ type ProfileState = {
   picture: StubPicture | null;
   /** The bodies of `PATCH /api/v2/me`, as sent, oldest first. */
   patches: unknown[];
+  /** How many times `GET /api/v2/me` was asked for. */
+  meReads: number;
   /** Each picture that reached the stub: its type, size and dimensions. */
   uploads: {
     contentType: string;
@@ -1036,6 +1038,7 @@ function profileOf(email: string): ProfileState {
       language: "en",
       picture: null,
       patches: [],
+      meReads: 0,
       uploads: [],
       busyWrites: 0,
       pictureRefusals: [],
@@ -1159,10 +1162,11 @@ async function answerProfile(
     if (account && typeof body.lastName === "string") {
       account.lastName = body.lastName;
     }
-    const { language, patches, uploads } = state;
+    const { language, patches, meReads, uploads } = state;
     json(response, 200, {
       language,
       patches,
+      meReads,
       uploads,
       hasPicture: state.picture !== null,
     });
@@ -1194,6 +1198,7 @@ async function answerProfile(
   const state = profileOf(account.email);
 
   if (route === "GET /api/v2/me") {
+    state.meReads += 1;
     await new Promise((resolve) => setTimeout(resolve, account.late));
     if (state.readFails) {
       json(response, 500, { status: 500, error: "Internal Server Error" });

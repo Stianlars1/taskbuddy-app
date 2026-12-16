@@ -464,6 +464,20 @@ test.describe("Settings › Profil", () => {
     ).toBeVisible();
   });
 
+  test("reads the profile once for a load of Settings", async ({ page }) => {
+    const account = await existingAccount(page.request);
+    await signIn(page, account);
+    await page.waitForLoadState("networkidle");
+    const before = (await profileInStub(page.request, account)).meReads;
+    await page.goto("/en/settings", { waitUntil: "networkidle" });
+    // Both readers are on screen: the Profil section and the sidebar.
+    await expect(uploadButton(page)).toBeVisible();
+    await expect(userMenuButton(page)).toContainText("Kari");
+    await page.waitForLoadState("networkidle");
+    const after = (await profileInStub(page.request, account)).meReads;
+    expect(after - before).toBe(1);
+  });
+
   test("has Norwegian texts", async ({ page }) => {
     const account = await existingAccount(page.request);
     await profileInStub(page.request, account, { language: "nb" });

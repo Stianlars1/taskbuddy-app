@@ -46,4 +46,24 @@ describe("saveLanguageAgain", () => {
     saveLanguageAgain("nb");
     expect(saveLanguageAction).toHaveBeenCalledTimes(2);
   });
+
+  it("sends one retry when the language is chosen twice while it runs", async () => {
+    const { saveLanguage, saveLanguageAgain } = await load();
+    saveLanguageAction.mockResolvedValueOnce({ status: "failed" });
+    saveLanguage("nb");
+    await settle();
+
+    let answer!: (value: { status: "saved" }) => void;
+    saveLanguageAction.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    saveLanguageAgain("nb");
+    // A double click: the retry has not answered yet.
+    saveLanguageAgain("nb");
+    answer({ status: "saved" });
+    await settle();
+    expect(saveLanguageAction).toHaveBeenCalledTimes(2);
+  });
 });
