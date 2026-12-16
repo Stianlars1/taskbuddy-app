@@ -3,6 +3,12 @@ import "server-only";
 import { type NextRequest, NextResponse } from "next/server";
 
 import type { SessionTokens } from "../api/auth";
+import {
+  moveResetToken,
+  showResetPage,
+  withNoReferrer,
+  withSameOriginReferrer,
+} from "../auth/reset-token";
 import { isApiError } from "../api/errors";
 import { getBasicUser } from "../api/user";
 import {
@@ -13,7 +19,7 @@ import {
   type SessionCookies,
   writeSessionCookies,
 } from "./cookies";
-import { type Place, placeOf, signInPath } from "./paths";
+import { isResetPasswordPath, type Place, placeOf, signInPath } from "./paths";
 import { refreshOnce } from "./refresh";
 import { safeNext } from "./safe-next";
 
@@ -106,7 +112,7 @@ async function checkSession({
 
 async function decide(
   request: NextRequest,
-  place: Exclude<Place, { kind: "nowhere" }>,
+  place: Exclude<Place, { kind: "nowhere" | "reset" }>,
 ): Promise<Decision> {
   const { pathname, search, searchParams } = request.nextUrl;
   // next-intl adds the locale with a redirect; the next request is gated.
@@ -183,6 +189,17 @@ export function withSession(
     if (place.kind === "nowhere") {
       return new NextResponse("Not found", { status: 404 });
     }
+    // The page of a reset link is for anyone, signed in or not, and needs no
+    // session: nothing is asked of the API here, and the cookies stay as
+    // they are. Its token goes from the address into a cookie of its own.
+    if (place.kind === "reset") {
+      return (
+        moveResetToken(request) ??
+        withSameOriginReferrer(
+          showResetPage(request, place.locale) ?? handleI18n(request),
+        )
+      );
+    }
     const { redirectTo, cookies } = await decide(request, place);
 
     // Before next-intl, which copies the request's headers for the render.
@@ -212,6 +229,10 @@ export function withSession(
     if (cookies.kind === "write" || cookies.kind === "clear") {
       response.headers.set("cache-control", "private, no-store");
     }
-    return response;
+    // next-intl's redirect of a reset link without a locale has the token in
+    // its address.
+    return isResetPasswordPath(request.nextUrl.pathname)
+      ? withNoReferrer(response)
+      : response;
   };
 }

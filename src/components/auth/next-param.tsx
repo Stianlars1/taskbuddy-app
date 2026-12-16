@@ -31,8 +31,11 @@ export function NextField() {
   );
 }
 
-type AuthLinkProps = Pick<ComponentProps<"a">, "className" | "children"> & {
-  href: "/sign-in" | "/sign-up";
+export type AuthLinkProps = Pick<
+  ComponentProps<"a">,
+  "className" | "children"
+> & {
+  href: "/sign-in" | "/sign-up" | "/forgot-password";
 };
 
 function LinkTo({
@@ -49,9 +52,10 @@ function LinkTo({
   if (pathname === "/sign-up") {
     return <Link href={href} prefetch={false} {...props} />;
   }
-  // This one is on sign-up, where Google's script is. It lives as long as the
-  // document and could read a password typed later, so the way to sign-in is a
-  // new document, and not next/link.
+  // Sign-in is linked from sign-up, where Google's script is. It lives as long
+  // as the document and could read a password typed later, so the way to
+  // sign-in is a new document, and not next/link. The way to a new reset link
+  // is one too: it is on the page of a link that did not work.
   return <a href={getPathname({ href, locale })} {...props} />;
 }
 
@@ -59,7 +63,7 @@ function LinkWithNext(props: AuthLinkProps) {
   return <LinkTo next={useNextParam()} {...props} />;
 }
 
-/** A link between the two pages that keeps `next`. */
+/** A link between the auth pages that keeps `next`. */
 export function AuthLink(props: AuthLinkProps) {
   return (
     <Suspense fallback={<LinkTo {...props} />}>

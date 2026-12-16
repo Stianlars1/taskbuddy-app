@@ -143,6 +143,10 @@ export function TextField({ label, hint, error, ...input }: TextFieldProps) {
   );
 }
 
+/** The look of the form's button, also for a link that takes its place. */
+export const primaryActionClassName =
+  "mt-1 h-11 w-full gap-2 rounded-md border-0 text-[0.9375rem] hover:bg-[color-mix(in_srgb,var(--primary)_90%,#000)] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-disabled:cursor-progress aria-disabled:opacity-80";
+
 export function SubmitButton({
   pending,
   label,
@@ -158,7 +162,7 @@ export function SubmitButton({
       // Not `disabled`, which would take the focus away from it. The submit
       // handler is what keeps the form from being sent twice.
       aria-disabled={pending}
-      className="mt-1 h-11 w-full gap-2 rounded-md border-0 text-[0.9375rem] hover:bg-[color-mix(in_srgb,var(--primary)_90%,#000)] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-disabled:cursor-progress aria-disabled:opacity-80"
+      className={primaryActionClassName}
     >
       {pending && (
         <Spinner

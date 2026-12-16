@@ -343,6 +343,11 @@
       "deleted": {
         "title": "Your account is deleted.",
         "description": "Everything you had in TaskBuddy is gone. You will get an e-mail about it."
+      },
+      "forgotPassword": "Forgot your password?",
+      "passwordReset": {
+        "title": "Your password is changed.",
+        "description": "Sign in with the new one. You are signed out on all devices."
       }
     },
     "signUp": {
@@ -360,6 +365,42 @@
           "description": "Check the fields and try again. If you already have an account, sign in instead."
         },
         "messageTitle": "We couldn't create your account."
+      }
+    },
+    "forgotPassword": {
+      "title": "Forgot your password?",
+      "lead": "Enter your e-mail, and we will send you a link where you choose a new one.",
+      "submit": "Send link",
+      "submitting": "Sending…",
+      "otherPrompt": "Remember it after all?",
+      "otherLink": "Sign in",
+      "sent": {
+        "title": "Check your e-mail.",
+        "description": "If there is an account, we have sent a link. It works for 24 hours. If you can't find it, look in your spam folder."
+      },
+      "failed": {
+        "title": "We couldn't send the link.",
+        "description": "Something is wrong on our side, and no e-mail was sent. Try again in a moment."
+      }
+    },
+    "resetPassword": {
+      "title": "Choose a new password",
+      "lead": "After this you are signed out everywhere, and sign in with the new one.",
+      "password": "New password",
+      "passwordPlaceholder": "At least 8 characters",
+      "passwordHint": "At least 8 characters, with a letter and a number.",
+      "repeatPassword": "Repeat new password",
+      "submit": "Save new password",
+      "submitting": "Saving…",
+      "otherLink": "Back to sign in",
+      "failed": {
+        "title": "We couldn't save your password.",
+        "description": "It is not because of what you typed. Try again in a moment. If the link no longer works then, ask for a new one."
+      },
+      "invalid": {
+        "title": "This link doesn't work",
+        "lead": "It has been used, is too old or is not complete. Ask for a new one, and we will e-mail it to you.",
+        "newLink": "Send me a new link"
       }
     },
     "fields": {
@@ -380,7 +421,9 @@
       "passwordRequired": "Enter your password.",
       "passwordTooShort": "Too short. Use at least 8 characters, with a letter and a number.",
       "passwordTooSimple": "Use at least one letter and one number.",
-      "passwordTooLong": "Too long. Use at most 72 characters. Letters like æ, ø and å count as two."
+      "passwordTooLong": "Too long. Use at most 72 characters. Letters like æ, ø and å count as two.",
+      "repeatMismatch": "The passwords are not the same.",
+      "passwordUnchanged": "This is the password you have now. Choose another."
     },
     "alerts": {
       "robot": {
