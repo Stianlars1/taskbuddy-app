@@ -87,12 +87,10 @@ test.describe("Settings", () => {
           .getByRole("heading", { name, exact: true }),
       ).toBeVisible();
     }
-    // The sections later changes fill have nothing to press yet.
-    for (const name of ["Profile", "Tags"]) {
-      await expect(
-        page.getByRole("region", { name }).getByRole("button"),
-      ).toHaveCount(0);
-    }
+    // The section a later change fills has nothing to press yet.
+    await expect(
+      page.getByRole("region", { name: "Profile" }).getByRole("button"),
+    ).toHaveCount(0);
 
     await nav.getByRole("link", { name: "Time zone" }).click();
     await expect(page).toHaveURL("/en/settings#time-zone");
