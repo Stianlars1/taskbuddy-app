@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { boardSummarySchema, cardSchema } from "./schema";
+import { boardSummarySchema, cardSchema, tagSchema } from "./schema";
 
 // A card as GET /api/v2/boards/{id} answers it (API 710f8ad).
 const card = {
@@ -77,4 +77,17 @@ it.each([
   expect(boardSummarySchema.safeParse({ ...summary, ...change }).success).toBe(
     false,
   );
+});
+
+it("reads a tag's colour, and one it does not know as none", () => {
+  expect(tagSchema.parse({ id: 1, name: "A", color: "teal" })).toEqual({
+    id: 1,
+    name: "A",
+    color: "teal",
+  });
+  expect(tagSchema.parse({ id: 1, name: "A", color: null }).color).toBeNull();
+  // A later API with a ninth colour: the tag takes its name's, the board is read.
+  expect(tagSchema.parse({ id: 1, name: "A", color: "cyan" }).color).toBeNull();
+  // An API before V6 sends none.
+  expect(tagSchema.parse({ id: 1, name: "A" }).color).toBeUndefined();
 });

@@ -18,20 +18,22 @@ import {
 import {
   SettingsCard,
   SettingsSectionBlock,
-  SoonCard,
 } from "@/components/settings/section";
 import {
   type SettingsSection,
   settingsSections,
 } from "@/components/settings/sections";
 import { SettingsNav } from "@/components/settings/settings-nav";
+import { TagsSetting } from "@/components/settings/tags";
 import { TimeZoneSetting } from "@/components/settings/time-zone";
 import type { KnownZone } from "@/components/zone/zone-state";
 import { routing } from "@/i18n/routing";
+import { tagTone } from "@/lib/board/columns";
 import { formatLongDay, todayIn } from "@/lib/date/calendar";
 import type { Profile } from "@/lib/profile/profile";
 import { isTimeZone } from "@/lib/zone/zone";
 import { isApiError } from "@/server/api/errors";
+import { getTags } from "@/server/api/tags";
 import { getTimeZone } from "@/server/api/time-zone";
 import { getCurrentMe } from "@/server/session/current-user";
 import { withAccessToken } from "@/server/session/with-access-token";
@@ -50,8 +52,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Settings, as the design's frame `Innstillinger`: a nav to the sections and
-// the sections, each its heading beside its card. Tagger is filled by a later
-// change and says so. Everything outside the
+// the sections, each its heading beside its card. Everything outside the
 // <Suspense> boundaries is made when the app is built: nothing about a user
 // may be put there.
 export default async function SettingsPage() {
@@ -67,9 +68,6 @@ export default async function SettingsPage() {
     title: titles[name],
     description: t(`${name}.description`),
   });
-  const soon = (name: "tags") => (
-    <SoonCard badge={t("soon")} text={t(`${name}.soon`)} />
-  );
 
   return (
     <div className="w-full p-4 md:px-10 md:py-8">
@@ -92,6 +90,7 @@ export default async function SettingsPage() {
               timeZone: messages.timeZone,
               password: messages.password,
               account: messages.account,
+              tags: messages.tags,
             },
           }}
         >
@@ -139,7 +138,13 @@ export default async function SettingsPage() {
               </SettingsCard>
             </SettingsSectionBlock>
             <SettingsSectionBlock {...section("tags")}>
-              {soon("tags")}
+              <Suspense
+                fallback={
+                  <SettingsCard className="h-[190px]">{null}</SettingsCard>
+                }
+              >
+                <TagsWithCounts />
+              </Suspense>
             </SettingsSectionBlock>
             <SettingsSectionBlock {...section("account")}>
               <AccountSetting />
@@ -209,4 +214,31 @@ async function TimeZoneWithChoice() {
     if (saved) initial = { zone: saved.zone, mode: saved.mode };
   }
   return <TimeZoneSetting label="time-zone-heading" initial={initial} />;
+}
+
+/**
+ * The user's tags with how many tasks have each, as the API has them now.
+ * When the API cannot answer, the section says so and offers to try again.
+ */
+async function TagsWithCounts() {
+  // Asked of the API for the request: not in a build or a prefetch.
+  await connection();
+  let tags = null;
+  try {
+    tags = (await withAccessToken(getTags)).map(
+      ({ id, name, color, taskCount }) => ({
+        id,
+        name,
+        tone: tagTone(name, color),
+        color: color ?? null,
+        taskCount,
+      }),
+    );
+  } catch (error) {
+    unstable_rethrow(error);
+    if (!isApiError(error)) throw error;
+    // The message names the kind and the status, not the token.
+    console.error(`Settings are shown without the tags. ${error.message}`);
+  }
+  return <TagsSetting tags={tags} />;
 }
