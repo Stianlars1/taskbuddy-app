@@ -225,3 +225,43 @@ export async function sessionInStub(
   expect(response.status()).toBe(200);
   return (await response.json()) as SessionLog;
 }
+
+export type ProfileInStub = {
+  language: "nb" | "en";
+  /** The bodies of `PATCH /api/v2/me`, oldest first. */
+  patches: unknown[];
+  /** Each picture that reached the stub, oldest first. */
+  uploads: {
+    contentType: string;
+    bytes: number;
+    width: number | null;
+    height: number | null;
+  }[];
+  hasPicture: boolean;
+};
+
+/**
+ * The account's profile in the stub API, and its knobs: the language saved on
+ * the account, how many of the next writes are refused with 409 ACCOUNT_BUSY
+ * (`busyWrites`) or made and never answered (`silentWrites`), the answers of
+ * the next uploads (`pictureRefusals`: a 400's `reason`, or 408, 413, 503),
+ * whether reading the profile fails (`readFails`), how long a picture takes.
+ */
+export async function profileInStub(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  change: {
+    language?: "nb" | "en";
+    busyWrites?: number;
+    silentWrites?: number;
+    pictureRefusals?: (string | number)[];
+    readFails?: boolean;
+    pictureLate?: number;
+  } = {},
+): Promise<ProfileInStub> {
+  const response = await request.post(`${stubURL}/stub/profile`, {
+    data: { email, ...change },
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as ProfileInStub;
+}
