@@ -13,7 +13,10 @@ export type FieldErrorCode =
   | "passwordRequired"
   | "passwordTooShort"
   | "passwordTooSimple"
-  | "passwordTooLong";
+  | "passwordTooLong"
+  | "repeatMismatch"
+  /** The API's answer: the account has this password already. */
+  | "passwordUnchanged";
 
 // Gives the compiler the list of keys to check each message against.
 const code = (value: FieldErrorCode) => value;
@@ -78,8 +81,27 @@ export const signUpSchema = z.object({
   password: newPassword,
 });
 
+/** Asks for a reset link. */
+export const forgotPasswordSchema = z.object({ email });
+
+/** A new password from a reset link, typed twice. */
+export const resetPasswordSchema = z
+  .object({ password: newPassword, repeatPassword: z.string() })
+  .refine(({ password, repeatPassword }) => password === repeatPassword, {
+    error: code("repeatMismatch"),
+    path: ["repeatPassword"],
+    // Also when the password breaks a rule: both are shown at once.
+    when: ({ value }) =>
+      typeof value === "object" &&
+      value !== null &&
+      "repeatPassword" in value &&
+      typeof value.repeatPassword === "string",
+  });
+
 export type SignInField = keyof z.input<typeof signInSchema>;
 export type SignUpField = keyof z.input<typeof signUpSchema>;
+export type ForgotPasswordField = keyof z.input<typeof forgotPasswordSchema>;
+export type ResetPasswordField = keyof z.input<typeof resetPasswordSchema>;
 
 export type AuthAlert =
   /** The API said no: a wrong password, or an e-mail that is taken. */
@@ -103,6 +125,8 @@ export type AuthFormState<Field extends string> = {
    * Only for a form that says it is sent by a script (`scriptField`).
    */
   goTo?: string;
+  /** The form did what it is for, and the page stays: a reset link was asked for. */
+  done?: boolean;
   alert?: AuthAlert;
   fieldErrors?: Partial<Record<Field, FieldErrorCode>>;
   /** What was typed, for a page that is loaded anew (without JavaScript). */

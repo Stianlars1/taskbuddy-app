@@ -2,19 +2,19 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { AuthLink } from "./next-param";
+import { AuthLink, type AuthLinkProps } from "./next-param";
 
 type AuthPanelProps = {
   heading: string;
   lead: string;
-  /** The line at the bottom that leads to the other page. */
-  other: { prompt: string; label: string; href: "/sign-in" | "/sign-up" };
+  /** The line at the bottom that leads to another page. */
+  other: { prompt?: string; label: string; href: AuthLinkProps["href"] };
   className?: string;
   /** The form, and an alert above it: each is spaced like the parts around it. */
   children?: ReactNode;
 };
 
-/** The text column of the sign-in and sign-up pages, with room for the form. */
+/** The text column of the auth pages, with room for the form. */
 export function AuthPanel({
   heading,
   lead,
@@ -34,7 +34,7 @@ export function AuthPanel({
       </div>
       {children}
       <p className="text-center text-sm leading-normal text-muted-foreground">
-        {other.prompt}{" "}
+        {other.prompt && `${other.prompt} `}
         <AuthLink
           href={other.href}
           className="rounded-[2px] text-accent-foreground underline underline-offset-3 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

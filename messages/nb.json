@@ -343,6 +343,11 @@
       "deleted": {
         "title": "Kontoen er slettet.",
         "description": "Alt du hadde i TaskBuddy er borte. Du får en e-post om det."
+      },
+      "forgotPassword": "Glemt passordet?",
+      "passwordReset": {
+        "title": "Passordet er byttet.",
+        "description": "Logg inn med det nye. Du er logget ut på alle enheter."
       }
     },
     "signUp": {
@@ -360,6 +365,42 @@
           "description": "Sjekk feltene og prøv igjen. Har du allerede en konto, kan du logge inn i stedet."
         },
         "messageTitle": "Vi fikk ikke opprettet kontoen."
+      }
+    },
+    "forgotPassword": {
+      "title": "Glemt passordet?",
+      "lead": "Skriv inn e-posten din, så sender vi en lenke der du velger et nytt.",
+      "submit": "Send lenke",
+      "submitting": "Sender …",
+      "otherPrompt": "Husker du det likevel?",
+      "otherLink": "Logg inn",
+      "sent": {
+        "title": "Sjekk e-posten din.",
+        "description": "Hvis det finnes en konto, har vi sendt en lenke. Den virker i 24 timer. Finner du den ikke, se i søppelposten."
+      },
+      "failed": {
+        "title": "Vi fikk ikke sendt lenken.",
+        "description": "Noe er galt hos oss, og ingen e-post er sendt. Prøv igjen om litt."
+      }
+    },
+    "resetPassword": {
+      "title": "Velg nytt passord",
+      "lead": "Etterpå er du logget ut overalt, og logger inn med det nye.",
+      "password": "Nytt passord",
+      "passwordPlaceholder": "Minst 8 tegn",
+      "passwordHint": "Minst 8 tegn, med en bokstav og et tall.",
+      "repeatPassword": "Gjenta nytt passord",
+      "submit": "Lagre nytt passord",
+      "submitting": "Lagrer …",
+      "otherLink": "Tilbake til innlogging",
+      "failed": {
+        "title": "Vi fikk ikke lagret passordet.",
+        "description": "Det er ikke på grunn av det du skrev. Prøv igjen om litt. Virker ikke lenken da, ber du om en ny."
+      },
+      "invalid": {
+        "title": "Lenken virker ikke",
+        "lead": "Den er brukt, for gammel eller ikke hel. Be om en ny, så sender vi den på e-post.",
+        "newLink": "Send meg en ny lenke"
       }
     },
     "fields": {
@@ -380,7 +421,9 @@
       "passwordRequired": "Skriv inn passordet ditt.",
       "passwordTooShort": "For kort. Bruk minst 8 tegn, med en bokstav og et tall.",
       "passwordTooSimple": "Bruk minst én bokstav og ett tall.",
-      "passwordTooLong": "For langt. Bruk høyst 72 tegn. Bokstaver som æ, ø og å teller som to."
+      "passwordTooLong": "For langt. Bruk høyst 72 tegn. Bokstaver som æ, ø og å teller som to.",
+      "repeatMismatch": "Passordene er ikke like.",
+      "passwordUnchanged": "Dette er passordet du har nå. Velg et annet."
     },
     "alerts": {
       "robot": {

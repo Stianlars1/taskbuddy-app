@@ -5,13 +5,21 @@ import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { deletedNotice, noticeParam } from "@/lib/sign-in-notice";
+import {
+  noticeParam,
+  type SignInNotice as Notice,
+  signInNotices,
+} from "@/lib/sign-in-notice";
 
 type Texts = { title: string; description: string };
 
-function Notice({ texts }: { texts: Texts }) {
-  const shown = useSearchParams().get(noticeParam) === deletedNotice;
-  if (!shown) return null;
+const isNotice = (value: string | null): value is Notice =>
+  signInNotices.some((notice) => notice === value);
+
+function NoticeShown({ texts }: { texts: Record<Notice, Texts> }) {
+  const notice = useSearchParams().get(noticeParam);
+  if (!isNotice(notice)) return null;
+  const { title, description } = texts[notice];
   return (
     // A calm status, not an error: it is what the user asked for.
     <Alert
@@ -23,9 +31,9 @@ function Notice({ texts }: { texts: Texts }) {
         strokeWidth={1.75}
         className="text-success"
       />
-      <AlertTitle className="font-semibold">{texts.title}</AlertTitle>
+      <AlertTitle className="font-semibold">{title}</AlertTitle>
       <AlertDescription className="text-pretty text-muted-foreground">
-        {texts.description}
+        {description}
       </AlertDescription>
     </Alert>
   );
@@ -33,13 +41,14 @@ function Notice({ texts }: { texts: Texts }) {
 
 /**
  * On sign-in, right after the account was deleted (`?notice=deleted`, which
- * the sign-out route adds): says that it is gone. The address is read in the
+ * the sign-out route adds) or a reset link set a new password
+ * (`?notice=password-reset`): says what happened. The address is read in the
  * browser, so the page itself stays the same for everyone.
  */
-export function DeletedNotice({ texts }: { texts: Texts }) {
+export function SignInNotice({ texts }: { texts: Record<Notice, Texts> }) {
   return (
     <Suspense>
-      <Notice texts={texts} />
+      <NoticeShown texts={texts} />
     </Suspense>
   );
 }

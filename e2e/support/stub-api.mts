@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   createServer,
   type IncomingMessage,
@@ -1067,6 +1067,116 @@ async function answerSessions(
   return true;
 }
 
+// The reset links (AuthV2Controller's forgot-password, v1's reset-password in
+// PasswordController), with the mails that would have been sent and knobs of
+// their own: `POST /stub/reset`.
+
+type ResetLink = { email: string; expiresAt: number };
+
+const resetLinks = new Map<string, ResetLink>();
+const resetState = {
+  /** Every forgot-password request that was answered 204, for any address. */
+  requests: [] as string[],
+  /** The mails: one per request for an address with an account. */
+  mails: [] as { email: string; token: string }[],
+  /** The accounts whose reset links fail with 500 (the API's own fault). */
+  resetFailsFor: new Set<string>(),
+  /** How many reset-password requests came with each account's links. */
+  resetAttempts: new Map<string, number>(),
+};
+
+/** True when it answered: a reset route, or the stub's own. */
+async function answerPasswordReset(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<boolean> {
+  const route = `${request.method} ${request.url}`;
+
+  // Not in the API: { email, resetFails?, expire? }, answering what was asked
+  // for that address and the mails sent to it, with their tokens, as a mail
+  // catcher would show them. Forgot-password fails for the addresses that make
+  // the API fail (`misbehave`).
+  if (route === "POST /stub/reset") {
+    const body = await readBody(request);
+    const email = String(body.email);
+    if (body.resetFails === true) resetState.resetFailsFor.add(email);
+    if (body.resetFails === false) resetState.resetFailsFor.delete(email);
+    if (body.expire === true) {
+      for (const link of resetLinks.values()) {
+        if (link.email === email) link.expiresAt = Date.now() - 1;
+      }
+    }
+    const mine = ({ email: to }: { email: string }) => to === email;
+    json(response, 200, {
+      requests: resetState.requests.filter((to) => to === email).length,
+      tokens: resetState.mails.filter(mine).map(({ token }) => token),
+      resetAttempts: resetState.resetAttempts.get(email) ?? 0,
+    });
+    return true;
+  }
+
+  // Like the API: 204 for every address, with or without an account. The
+  // mail goes to an account only, with a link that replaces the one before.
+  if (route === "POST /api/v2/auth/forgot-password") {
+    const body = await stringFields(request, ["email"]);
+    const email = body && textLine(body.email, 254);
+    if (!email) return (fail(response, 400, "VALIDATION_FAILED"), true);
+    if (await misbehave(email, response)) return true;
+    resetState.requests.push(email);
+    if (accounts.has(email)) {
+      for (const [token, link] of resetLinks) {
+        if (link.email === email) resetLinks.delete(token);
+      }
+      const token = randomUUID();
+      resetLinks.set(token, { email, expiresAt: Date.now() + day * 1000 });
+      resetState.mails.push({ email, token });
+    }
+    response.writeHead(204).end();
+    return true;
+  }
+
+  // Like v1's: { token, newPassword }; no rules but "not the one you have".
+  // Every session of the account ends. The 200 is a sentence that says it is
+  // JSON, as the API's is.
+  if (route === "POST /api/user/reset-password") {
+    let body: Record<string, unknown>;
+    try {
+      body = await readBody(request);
+    } catch {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    const { token, newPassword } = body;
+    if (typeof token !== "string" || typeof newPassword !== "string") {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    const link = resetLinks.get(token);
+    if (link) {
+      const { resetAttempts } = resetState;
+      resetAttempts.set(link.email, (resetAttempts.get(link.email) ?? 0) + 1);
+      if (resetState.resetFailsFor.has(link.email)) {
+        return (fail(response, 500, "INTERNAL_ERROR"), true);
+      }
+    }
+    const account = link && accounts.get(link.email);
+    if (!link || !account) {
+      return (fail(response, 400, "INVALID_RESET_TOKEN"), true);
+    }
+    if (account.password === newPassword) {
+      return (fail(response, 400, "PASSWORD_UNCHANGED"), true);
+    }
+    if (link.expiresAt <= Date.now()) {
+      return (fail(response, 400, "INVALID_RESET_TOKEN"), true);
+    }
+    account.password = newPassword;
+    account.refreshToken = undefined;
+    resetLinks.delete(token);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end("Your password has been successfully reset.");
+    return true;
+  }
+  return false;
+}
+
 async function answer(
   request: IncomingMessage,
   response: ServerResponse,
@@ -1258,6 +1368,7 @@ async function answer(
   if (await answerChecklist(request, response)) return;
   if (await answerTimeZone(request, response)) return;
   if (await answerSessions(request, response)) return;
+  if (await answerPasswordReset(request, response)) return;
 
   const boardPath = /^\/api\/v2\/boards(?:\/(\d+))?$/.exec(request.url ?? "");
   if (request.method === "GET" && boardPath) {

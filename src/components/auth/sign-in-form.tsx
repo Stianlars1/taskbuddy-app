@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
+import { Link } from "@/i18n/navigation";
 import { type FieldErrorCode, signInSchema } from "@/lib/auth-forms";
 import { signInAction } from "@/server/auth/actions";
 
@@ -22,6 +23,8 @@ type SignInFormProps = {
     emailPlaceholder: string;
     password: string;
     passwordPlaceholder: string;
+    /** The link to ask for a reset link. */
+    forgotPassword: string;
     submit: string;
     submitting: string;
     errors: Record<
@@ -88,6 +91,15 @@ function Form({ texts }: SignInFormProps) {
           label={texts.submit}
           pendingLabel={texts.submitting}
         />
+        {/* Not asked for in advance, as sign-up (next-param.tsx): what is on
+            its way when the form signs the user in would meet the gate. */}
+        <Link
+          href="/forgot-password"
+          prefetch={false}
+          className="self-center rounded-[2px] text-sm leading-normal text-accent-foreground underline underline-offset-3 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {texts.forgotPassword}
+        </Link>
       </form>
     </>
   );
