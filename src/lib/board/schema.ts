@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { isCalendarDay } from "@/lib/date/calendar";
 
+import { tagTones } from "./columns";
+
 // The shapes of /api/v2/boards. Shared by the server, which parses the API's
 // answers, and the board in the browser, which gets them as props.
 
@@ -27,7 +29,19 @@ export const dueDateSchema = z
   .string()
   .refine(isCalendarDay, "Not a calendar day.")
   .nullable();
-export const tagSchema = z.object({ id, name: z.string() });
+/**
+ * A colour the user chose for a tag, or null for none. A colour this app does
+ * not know (a later API with more of them) reads as none: the tag then takes
+ * its colour from its name rather than failing the whole board.
+ */
+export const tagColorSchema = z.enum(tagTones).nullable().catch(null);
+
+/** `color` is optional: an API before V6 sends none. */
+export const tagSchema = z.object({
+  id,
+  name: z.string(),
+  color: tagColorSchema.optional(),
+});
 
 /** Today only the board's owner can be assigned. */
 export const assigneeSchema = z.object({

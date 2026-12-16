@@ -68,10 +68,12 @@ export const tagTones = [
 export type TagTone = (typeof tagTones)[number];
 
 /**
- * A tag's colour. The API keeps none, so it comes from the name: the same name
- * gets the same colour on every board and every visit (FNV-1a).
+ * A tag's colour: the one the user chose (`color` from the API), or, when they
+ * chose none, one from the name, so that the same name gets the same colour on
+ * every board and every visit (FNV-1a).
  */
-export function tagTone(name: string): TagTone {
+export function tagTone(name: string, color?: TagTone | null): TagTone {
+  if (color) return color;
   let hash = 0x811c9dc5;
   for (const char of name.trim().toLocaleLowerCase("nb")) {
     hash ^= char.codePointAt(0)!;

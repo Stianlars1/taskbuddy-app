@@ -1,6 +1,6 @@
 // The sections of the Settings page, in order: the nav links to them by id.
-// Profil, Passord, Tagger and Konto are filled by later items (APP-4, APP-2,
-// APP-5); Tidssone is not in the design's frame and follows Språk.
+// Profil is filled by a later item (APP-4); Tidssone is not in the design's
+// frame and follows Språk.
 
 export const settingsSections = [
   "profile",
