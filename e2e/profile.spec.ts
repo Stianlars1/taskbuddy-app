@@ -118,6 +118,19 @@ const removeButton = (page: Page) =>
   profile(page).getByRole("button", { name: "Remove the picture" });
 const sidebarPicture = (page: Page) => userMenuButton(page).locator("img");
 
+/**
+ * Chooses a language in Settings › Language. Each choice shows today's date
+ * once the page has it from the server: a click before then may land before
+ * the page has hydrated, and does nothing.
+ */
+async function chooseLanguage(page: Page, name: string) {
+  const choice = page
+    .locator("#language")
+    .getByRole("radio", { name: new RegExp(`^${name}`) });
+  await expect(choice).toContainText(/\d{4}/);
+  await choice.click();
+}
+
 async function openProfile(page: Page, account: TestAccount) {
   await signIn(page, account);
   await page.goto("/en/settings#profile");
@@ -454,44 +467,56 @@ test.describe("Settings › Profil", () => {
 });
 
 test.describe("the language on the account", () => {
-  test("is saved from Settings, and the next sign-in opens in it", async ({
+  test("is saved from Settings, and opens on a device without its own", async ({
     page,
     browser,
   }) => {
     const account = await existingAccount(page.request);
-    await profileInStub(page.request, account, { language: "nb" });
     await signIn(page, account);
-    await expect(page).toHaveURL("/nb");
-    await page.goto("/nb/settings#language");
-    await page.getByRole("radio", { name: "English" }).click();
-    await expect(page).toHaveURL("/en/settings#language");
+    await page.goto("/en/settings#language");
+    await chooseLanguage(page, "Norsk \\(bokmål\\)");
+    await expect(page).toHaveURL("/nb/settings#language");
     await expect
       .poll(async () => (await profileInStub(page.request, account)).language)
-      .toBe("en");
+      .toBe("nb");
     expect((await profileInStub(page.request, account)).patches).toEqual([
-      { language: "en" },
+      { language: "nb" },
     ]);
 
-    // Another device, on the Norwegian sign-in page.
+    /** Signs in on the English sign-in page; answers where it went. */
+    const signInOn = async (device: Page, path = "/en/sign-in") => {
+      await device.goto(path);
+      await device.getByRole("textbox", { name: "E-mail" }).fill(account.email);
+      await device
+        .getByRole("textbox", { name: "Password" })
+        .fill(account.password);
+      await device.getByRole("button", { name: "Sign in" }).click();
+    };
+
+    // Another device, in its own language (English): it has none chosen, so
+    // the account's opens.
     const other = await browser.newContext();
     const phone = await other.newPage();
-    await phone.goto("/nb/sign-in");
-    await phone.getByRole("textbox", { name: "E-post" }).fill(account.email);
-    await phone
-      .getByRole("textbox", { name: "Passord" })
-      .fill(account.password);
-    await phone.getByRole("button", { name: "Logg inn" }).click();
-    await expect(phone).toHaveURL("/en");
+    await signInOn(phone);
+    await expect(phone).toHaveURL("/nb");
     // A link to a page keeps its language.
-    await phone.context().clearCookies();
-    await phone.goto("/nb/settings");
-    await expect(phone).toHaveURL("/nb/sign-in?next=%2Fnb%2Fsettings");
-    await phone.getByRole("textbox", { name: "E-post" }).fill(account.email);
-    await phone
-      .getByRole("textbox", { name: "Passord" })
-      .fill(account.password);
-    await phone.getByRole("button", { name: "Logg inn" }).click();
-    await expect(phone).toHaveURL("/nb/settings");
+    await other.clearCookies();
+    await phone.goto("/en/settings");
+    await expect(phone).toHaveURL("/en/sign-in?next=%2Fen%2Fsettings");
+    await signInOn(phone, "/en/sign-in?next=%2Fen%2Fsettings");
+    await expect(phone).toHaveURL("/en/settings");
+
+    // A device where English was chosen keeps it.
+    await other.clearCookies();
+    await other.addCookies([
+      { name: "NEXT_LOCALE", value: "en", url: phone.url() },
+    ]);
+    await signInOn(phone);
+    await expect(phone).toHaveURL("/en");
+    // Signing in wrote nothing to the account.
+    expect((await profileInStub(page.request, account)).patches).toHaveLength(
+      1,
+    );
     await other.close();
   });
 
@@ -506,6 +531,25 @@ test.describe("the language on the account", () => {
       .toBe("nb");
   });
 
+  test("changes on screen before the save has answered", async ({ page }) => {
+    const account = await existingAccount(page.request);
+    await signIn(page, account);
+    await profileInStub(page.request, account, { writeLate: 6_000 });
+    await page.goto("/en/settings#language");
+    await chooseLanguage(page, "Norsk \\(bokmål\\)");
+    await expect(page).toHaveURL("/nb/settings#language", { timeout: 3_000 });
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Innstillinger" }),
+    ).toBeVisible({ timeout: 2_000 });
+    expect((await profileInStub(page.request, account)).language).toBe("en");
+    // The save goes on beside it.
+    await expect
+      .poll(async () => (await profileInStub(page.request, account)).language, {
+        timeout: 10_000,
+      })
+      .toBe("nb");
+  });
+
   test("stays chosen on screen when it cannot be saved, and says so", async ({
     page,
   }) => {
@@ -513,7 +557,7 @@ test.describe("the language on the account", () => {
     await signIn(page, account);
     await profileInStub(page.request, account, { busyWrites: 1 });
     await page.goto("/en/settings#language");
-    await page.getByRole("radio", { name: "Norsk (bokmål)" }).click();
+    await chooseLanguage(page, "Norsk \\(bokmål\\)");
     await expect(page).toHaveURL("/nb/settings#language");
     await expect(page.locator("#language").getByRole("status")).toHaveText(
       "Språket ble ikke lagret på kontoen. Det gjelder bare på denne enheten til du prøver igjen.",

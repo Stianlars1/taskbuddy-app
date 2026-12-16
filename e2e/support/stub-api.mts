@@ -1024,6 +1024,8 @@ type ProfileState = {
   readFails: boolean;
   /** How many milliseconds a picture takes. */
   pictureLate: number;
+  /** How many milliseconds a change of the names or the language takes. */
+  writeLate: number;
 };
 
 const profiles = new Map<string, ProfileState>();
@@ -1040,6 +1042,7 @@ function profileOf(email: string): ProfileState {
       silentWrites: 0,
       readFails: false,
       pictureLate: 0,
+      writeLate: 0,
     };
     profiles.set(email, state);
   }
@@ -1128,7 +1131,7 @@ async function answerProfile(
   const route = `${request.method} ${request.url}`;
 
   // Not in the API: { email, language?, busyWrites?, pictureRefusals?,
-  // silentWrites?, readFails?, pictureLate? }, answering the log.
+  // silentWrites?, readFails?, pictureLate?, writeLate? }, answering the log.
   if (route === "POST /stub/profile") {
     const body = await readBody(request);
     const state = profileOf(String(body.email));
@@ -1146,6 +1149,7 @@ async function answerProfile(
     if (typeof body.pictureLate === "number") {
       state.pictureLate = body.pictureLate;
     }
+    if (typeof body.writeLate === "number") state.writeLate = body.writeLate;
     const { language, patches, uploads } = state;
     json(response, 200, {
       language,
@@ -1232,6 +1236,7 @@ async function answerProfile(
       state.busyWrites -= 1;
       return (fail(response, 409, "ACCOUNT_BUSY"), true);
     }
+    await new Promise((resolve) => setTimeout(resolve, state.writeLate));
     if (first !== undefined) account.firstName = first;
     if (last !== undefined) account.lastName = last;
     if (language === "nb" || language === "en") state.language = language;

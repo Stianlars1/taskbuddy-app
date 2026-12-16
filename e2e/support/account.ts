@@ -245,7 +245,9 @@ export type ProfileInStub = {
  * the account, how many of the next writes are refused with 409 ACCOUNT_BUSY
  * (`busyWrites`) or made and never answered (`silentWrites`), the answers of
  * the next uploads (`pictureRefusals`: a 400's `reason`, or 408, 413, 503),
- * whether reading the profile fails (`readFails`), how long a picture takes.
+ * whether reading the profile fails (`readFails`), how long a picture takes
+ * (`pictureLate`) and how long a change of the names or the language takes
+ * (`writeLate`).
  */
 export async function profileInStub(
   request: APIRequestContext,
@@ -257,6 +259,7 @@ export async function profileInStub(
     pictureRefusals?: (string | number)[];
     readFails?: boolean;
     pictureLate?: number;
+    writeLate?: number;
   } = {},
 ): Promise<ProfileInStub> {
   const response = await request.post(`${stubURL}/stub/profile`, {

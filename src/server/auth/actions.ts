@@ -83,14 +83,23 @@ async function accountLanguage(accessToken: string): Promise<Locale | null> {
 const homePattern = /^\/(?:en|nb)\/?(?=$|[?#])/;
 
 /**
- * Where to go after signing in. A page the user was on the way to (`next`)
- * keeps its language: it was in the address they opened. Otherwise the start
- * page opens in the account's language, from any device; in the sign-in
- * page's own when the account's cannot be read.
+ * next-intl's cookie (src/i18n/routing.ts): there when this browser chose a
+ * language, or visited a page in one other than its own.
+ */
+const localeCookie = "NEXT_LOCALE";
+
+/**
+ * Where to go after signing in. A language the user has on this device wins:
+ * a page they were on the way to (`next`) keeps the language of the address
+ * they opened, and with next-intl's cookie the start page opens in the
+ * sign-in page's language. Only without either does the account's language
+ * apply (a new device), and the sign-in page's when the account's cannot be
+ * read. Nothing is written to the account.
  */
 async function destination(
   session: Session,
   data: FormData,
+  store: Awaited<ReturnType<typeof cookies>>,
   language: Locale | undefined,
 ): Promise<string> {
   // Decided here in every case: the browser only goes where it is told.
@@ -98,7 +107,9 @@ async function destination(
   if (next && !homePattern.test(next)) return next;
   const locale =
     language ??
-    (await accountLanguage(session.accessToken)) ??
+    (store.has(localeCookie)
+      ? null
+      : await accountLanguage(session.accessToken)) ??
     formLocale(data);
   return next ? next.replace(homePattern, `/${locale}`) : `/${locale}`;
 }
@@ -116,7 +127,7 @@ async function enterApp(
   writeSessionCookies(store, session);
   // A zone saved for whoever was signed in before (src/server/zone).
   clearSavedZone(store);
-  const goTo = await destination(session, data, language);
+  const goTo = await destination(session, data, store, language);
   // Next drops a redirect when the visitor navigates before it arrives, and the
   // router would keep the document, with Google's script in it.
   if (data.has(scriptField)) return { goTo };

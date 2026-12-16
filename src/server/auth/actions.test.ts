@@ -7,7 +7,13 @@ import { fakeJwt } from "@/test/tokens";
 
 import { signInAction, signUpAction } from "./actions";
 
-const cookieStore = vi.hoisted(() => ({ set: vi.fn() }));
+/** The request's cookies: `deviceLocale` is next-intl's, when the browser has it. */
+const cookieStore = vi.hoisted(() => ({
+  set: vi.fn(),
+  deviceLocale: null as string | null,
+  has: (name: string) =>
+    name === "NEXT_LOCALE" && cookieStore.deviceLocale !== null,
+}));
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 
 const fetchMock =
@@ -71,6 +77,7 @@ async function profileAnswer(url: URL | string, init: RequestInit) {
 
 beforeEach(() => {
   cookieStore.set.mockReset();
+  cookieStore.deviceLocale = null;
   fetchMock.mockReset();
   fetchMock.mockImplementation(profileAnswer);
   accountLanguage = null;
@@ -376,7 +383,7 @@ describe("the language after signing in", () => {
   const signIn = (fields: Record<string, string>) =>
     destination(signInAction({}, form({ ...signInFields, ...fields })));
 
-  it("is the account's, whatever the sign-in page's", async () => {
+  it("is the account's on a device without one of its own", async () => {
     accountLanguage = "nb";
     apiAccepts();
     expect(await signIn({ locale: "en" })).toBe("/nb");
@@ -393,6 +400,29 @@ describe("the language after signing in", () => {
     expect(await signIn({ locale: "en", next: "/en?from=mail" })).toBe(
       "/nb?from=mail",
     );
+  });
+
+  it("is the sign-in page's on a device that has a language", async () => {
+    // An account from the old app: its language is often one nobody chose.
+    accountLanguage = "en";
+    cookieStore.deviceLocale = "nb";
+    apiAccepts();
+    expect(await signIn({ locale: "nb" })).toBe("/nb");
+    apiAccepts();
+    expect(await signIn({ locale: "nb", next: "/nb?from=mail" })).toBe(
+      "/nb?from=mail",
+    );
+    // Not asked, and nothing written: the device decides.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(authCalls()).toHaveLength(2);
+  });
+
+  it("writes nothing to the account", async () => {
+    accountLanguage = "nb";
+    apiAccepts();
+    await signIn({ locale: "en" });
+    const methods = fetchMock.mock.calls.map(([, init]) => init.method);
+    expect(methods).not.toContain("PATCH");
   });
 
   it("is the page's when the address named a page", async () => {
