@@ -84,10 +84,15 @@ test.describe("with an English browser", () => {
   });
 
   test("a path without a locale keeps its query when redirected", async ({
-    page,
+    request,
   }) => {
-    // The API's password-reset mail links to /reset-password?token=...
-    await page.goto("/reset-password?token=abc");
-    await expect(page).toHaveURL(/\/en\/reset-password\?token=abc$/);
+    // The API's password-reset mail links to /reset-password?token=... The
+    // page after it drops the token from the address on purpose
+    // (password-reset.spec.ts), so the redirect itself is what is checked.
+    const response = await request.get("/reset-password?token=abc", {
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(307);
+    expect(response.headers()["location"]).toBe("/en/reset-password?token=abc");
   });
 });

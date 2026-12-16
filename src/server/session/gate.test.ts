@@ -120,6 +120,7 @@ async function visit(
     forwardedCookie: response.headers.get("x-middleware-request-cookie"),
     cacheControl: response.headers.get("cache-control"),
     referrerPolicy: response.headers.get("referrer-policy"),
+    setCookie: response.headers.getSetCookie(),
     /** Session cookies on the response: name -> value, "" when deleted. */
     session: Object.fromEntries(
       response.cookies
@@ -548,6 +549,10 @@ describe("the page of a reset link", () => {
       cacheControl: "private, no-store",
       session: { tb_reset: token },
     });
+    // Kept for the browser session only: no Max-Age, no Expires.
+    expect(result.setCookie).toEqual([
+      `tb_reset=${token}; Path=/; HttpOnly; SameSite=lax`,
+    ]);
     expect(api.calls).toEqual([]);
   });
 
@@ -604,6 +609,22 @@ describe("the page of a reset link", () => {
     });
     expect(api.calls).toEqual([]);
   });
+
+  it.each([
+    ["signed out", {}],
+    ["signed in", { access: "good-access" }],
+  ])(
+    "shows the page without a link asked for directly, %s",
+    async (_, cookies) => {
+      const result = await visit("/en/reset-password/no-link", cookies);
+      expect(result).toMatchObject({
+        redirectedTo: null,
+        rewrittenTo: "http://localhost:3210/en/reset-password/no-link",
+        session: {},
+      });
+      expect(api.calls).toEqual([]);
+    },
+  );
 
   it("lets the form's action through without a token, to say so itself", async () => {
     const result = await visit("/en/reset-password", {}, "POST", {

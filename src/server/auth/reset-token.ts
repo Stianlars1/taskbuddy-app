@@ -10,7 +10,8 @@ import { resetPasswordPath } from "../session/paths";
 // cookie of its own and sends the browser to the same page without it. The
 // address bar, the history, the page's HTML and any Referer then never hold
 // it, a reload keeps working, and the form works without JavaScript: the
-// server action reads the cookie. It is never logged, and goes to the API only.
+// server action reads the cookie. The app never logs it and sends it to the API
+// only; the request line of the link itself is the mail's to decide.
 
 /** Also used to delete: a browser only drops a cookie whose attributes match. */
 type ResetCookieOptions = {
@@ -18,7 +19,8 @@ type ResetCookieOptions = {
   sameSite: "lax";
   path: "/";
   secure: boolean;
-  maxAge: number;
+  /** Only to delete it: it is kept for the browser session otherwise. */
+  maxAge?: 0;
   expires?: 0;
 };
 
@@ -26,9 +28,6 @@ type ResetCookieOptions = {
 export type ResetCookieWriter = {
   set(name: string, value: string, options: ResetCookieOptions): unknown;
 };
-
-/** As long as the API's link works (RESET_TOKEN_SECONDS). */
-const lifetime = 24 * 60 * 60;
 
 /**
  * What a token of the API looks like, with room to spare: today a UUID. A
@@ -38,10 +37,15 @@ const tokenPattern = /^[A-Za-z0-9-]{1,128}$/;
 
 const isProduction = () => process.env.NODE_ENV === "production";
 
-// `__Host-`, as the session cookies: Secure, the whole host, no domain.
+// `__Host-`, as the session cookies: Secure, the whole host, no domain. One
+// name, so the newest link opened in this browser is the one the form uses.
 const cookieName = () => `${isProduction() ? "__Host-" : ""}tb_reset`;
 
-function cookieOptions(maxAge: number): ResetCookieOptions {
+/**
+ * A cookie for the browser session: one left behind on a shared computer goes
+ * when the browser closes. The API still lets the link work 24 hours at most.
+ */
+function cookieOptions(remove: boolean): ResetCookieOptions {
   return {
     httpOnly: true,
     // Lax: the link is opened from a mail, which is another site. A Strict
@@ -49,10 +53,9 @@ function cookieOptions(maxAge: number): ResetCookieOptions {
     sameSite: "lax",
     path: "/",
     secure: isProduction(),
-    maxAge,
     // As for the session cookies (cookies.ts): Next loses a Max-Age of 0 on
     // the proxy's response.
-    ...(maxAge === 0 && { expires: 0 }),
+    ...(remove && { maxAge: 0, expires: 0 }),
   };
 }
 
@@ -63,7 +66,7 @@ export function readResetToken(cookies: CookieReader): string | undefined {
 }
 
 export function clearResetToken(cookies: ResetCookieWriter): void {
-  cookies.set(cookieName(), "", cookieOptions(0));
+  cookies.set(cookieName(), "", cookieOptions(true));
 }
 
 /**
@@ -105,7 +108,7 @@ export function moveResetToken(request: NextRequest): NextResponse | undefined {
   response.headers.set("cache-control", "private, no-store");
   const [token] = tokens;
   if (tokens.length === 1 && token !== undefined && tokenPattern.test(token)) {
-    response.cookies.set(cookieName(), token, cookieOptions(lifetime));
+    response.cookies.set(cookieName(), token, cookieOptions(false));
   } else {
     clearResetToken(response.cookies);
   }

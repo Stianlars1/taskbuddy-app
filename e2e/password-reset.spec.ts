@@ -178,6 +178,8 @@ test.describe("the reset link", () => {
       secure: true,
       sameSite: "Lax",
       path: "/",
+      // A session cookie: it goes when the browser closes.
+      expires: -1,
     });
 
     await expect(heading(page)).toHaveText("Choose a new password");

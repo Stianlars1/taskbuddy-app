@@ -60,8 +60,12 @@ function splitLocale(path: string): { locale?: Locale; rest: string } {
 const withoutLastSlash = (rest: string) => rest.replace(/\/$/, "");
 const isAuthPath = (rest: string) => authPaths.includes(withoutLastSlash(rest));
 const isSignOutPath = (rest: string) => withoutLastSlash(rest) === signOutPath;
+// Also the page the proxy shows in its place without a token: asked for
+// directly, it is the same page, and no protected one.
 const isResetPath = (rest: string) =>
-  withoutLastSlash(rest) === resetPasswordPath;
+  [resetPasswordPath, `${resetPasswordPath}/no-link`].includes(
+    withoutLastSlash(rest),
+  );
 
 /**
  * A path without a locale that asks for a file, or for something other than a
