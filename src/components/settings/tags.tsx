@@ -131,9 +131,14 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
           >
             <span
               aria-hidden="true"
+              data-slot="tag-dot"
               className={cn("size-3 flex-none rounded-[4px]", tagDot[tag.tone])}
             />
-            <span className="min-w-0 truncate">{tag.name}</span>
+            {/* Cut with an ellipsis when long: the whole name is still the
+                text, for a screen reader, and in the dialogs. */}
+            <span data-slot="tag-name" className="min-w-0 truncate">
+              {tag.name}
+            </span>
             <span className="ml-auto flex-none pl-2 text-xs text-muted-foreground tabular-nums">
               {t("count", { count: tag.taskCount })}
             </span>

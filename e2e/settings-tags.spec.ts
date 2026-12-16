@@ -23,7 +23,7 @@ const row = (page: Page, name: string) =>
     .getByRole("listitem")
     .filter({ hasText: new RegExp(`^${name}`) });
 const names = (page: Page) =>
-  list(page).getByRole("listitem").locator("span.truncate");
+  list(page).getByRole("listitem").locator("[data-slot=tag-name]");
 const editDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Edit the tag" });
 const deleteDialog = (page: Page) => page.getByRole("alertdialog");
@@ -121,7 +121,7 @@ test.describe("Settings › Tags", () => {
     ]);
     await expect(row(page, "Ops")).toContainText("0 tasks");
     // The stored colour wins over the name's: Kunde is red.
-    await expect(row(page, "Kunde").locator("span").first()).toHaveClass(
+    await expect(row(page, "Kunde").locator("[data-slot=tag-dot]")).toHaveClass(
       /bg-tg-red-foreground/,
     );
     await section(page).getByRole("button", { name: "Show fewer" }).click();
@@ -156,9 +156,9 @@ test.describe("Settings › Tags", () => {
     await expect(editDialog(page)).toBeHidden();
     await expect(status(page)).toHaveText("“Design work” is saved.");
     await expect(row(page, "Design work")).toContainText("2 tasks");
-    await expect(row(page, "Design work").locator("span").first()).toHaveClass(
-      /bg-tg-violet-foreground/,
-    );
+    await expect(
+      row(page, "Design work").locator("[data-slot=tag-dot]"),
+    ).toHaveClass(/bg-tg-violet-foreground/);
     // The focus is back on the row's Edit.
     await expect(
       section(page).getByRole("button", { name: "Edit Design work" }),
@@ -186,7 +186,7 @@ test.describe("Settings › Tags", () => {
     const option = page
       .getByRole("menu")
       .getByRole("menuitemcheckbox", { name: "Design work" });
-    await expect(option.locator('[class*="bg-tg-"]')).toHaveClass(
+    await expect(option.locator("[data-slot=tag-dot]")).toHaveClass(
       /bg-tg-violet-foreground/,
     );
     await page.keyboard.press("Escape");
@@ -217,18 +217,27 @@ test.describe("Settings › Tags", () => {
     const { account } = await withTags(page);
     await openEdit(page, "Design");
     await nameField(page).fill("bug");
+    const green = editDialog(page).getByRole("radio", { name: "Green" });
+    await green.check();
     await editDialog(page).getByRole("button", { name: "Save" }).click();
     await expect(editDialog(page).getByRole("alert")).toHaveText(
       "You already have a tag called “bug”. Pick another name.",
     );
     await expect(nameField(page)).toBeFocused();
     await expect(nameField(page)).toHaveAttribute("aria-invalid", "true");
+    // The draft stays, name and colour, to be changed and tried again.
+    await expect(nameField(page)).toHaveValue("bug");
+    await expect(green).toBeChecked();
     // Typing takes the error away.
     await nameField(page).fill("Design 2");
     await expect(editDialog(page).getByRole("alert")).toHaveCount(0);
     await editDialog(page).getByRole("button", { name: "Cancel" }).click();
     await expect(names(page)).toHaveText(["Bug", "Design", "Kunde", "Økonomi"]);
     expect(await tagWritesInStub(page.request, account)).toHaveLength(1);
+    // Cancel threw the draft away: the dialog opens with what is saved.
+    await openEdit(page, "Design");
+    await expect(nameField(page)).toHaveValue("Design");
+    await expect(green).not.toBeChecked();
   });
 
   test("an empty or too long name is refused before anything is sent", async ({
@@ -251,6 +260,37 @@ test.describe("Settings › Tags", () => {
     await editDialog(page).getByRole("button", { name: "Save" }).click();
     await expect(editDialog(page)).toBeHidden();
     expect(await tagWritesInStub(page.request, account)).toEqual([]);
+  });
+
+  test("a long name is cut in the row, and whole for a screen reader and in the dialogs", async ({
+    page,
+  }) => {
+    const account = await existingAccount(page.request);
+    const long =
+      `Kvartalsrapport ${"for styret og revisjonen ".repeat(8)}`.trim();
+    await tagsInStub(page.request, account, { tags: [{ name: long }] });
+    await signIn(page, account);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/en/settings#tags");
+    const shown = names(page).first();
+    // All of it is the text, though only a part is seen.
+    await expect(shown).toHaveText(long);
+    expect(
+      await shown.evaluate((one) => one.scrollWidth > one.clientWidth),
+    ).toBe(true);
+    await expect(
+      section(page).getByRole("button", { name: `Edit ${long}`, exact: true }),
+    ).toBeVisible();
+    await openEdit(page, long);
+    await expect(nameField(page)).toHaveValue(long);
+    await editDialog(page).getByRole("button", { name: "Cancel" }).click();
+    await openDelete(page, long);
+    // The question wraps: the whole name is seen.
+    const title = deleteDialog(page).getByRole("heading");
+    await expect(title).toHaveText(`Delete “${long}”?`);
+    expect(
+      await title.evaluate((one) => one.scrollWidth <= one.clientWidth),
+    ).toBe(true);
   });
 
   test("a busy tag can be tried again, and each failure has its own text", async ({
