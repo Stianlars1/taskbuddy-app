@@ -165,7 +165,10 @@ test("the names, the language on the account and the picture's refusals", async 
   await phone.context.close();
 
   // A Norwegian browser on the Norwegian page, with English on the account.
+  // A fresh page: a switch back to a language whose page Next keeps hidden
+  // doubles the hash (a fault older than this change, reported).
   await page.goto("/nb/settings#language");
+  await page.reload();
   const english = page
     .locator("#language:visible")
     .getByRole("radio", { name: /^English/ });
