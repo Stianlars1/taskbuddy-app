@@ -6,11 +6,11 @@ import { useState, useTransition } from "react";
 
 import {
   changedNames,
-  checkNames,
   type NameField,
   type NameFieldErrors,
   nameFields,
   type Names,
+  namesToSave,
 } from "@/lib/profile/name";
 import type { PictureRefusal } from "@/lib/profile/picture";
 import type { Profile } from "@/lib/profile/profile";
@@ -127,10 +127,9 @@ export function useProfile(
   function saveNames() {
     if (savingNames) return;
     setNameMessage(null);
-    const found = checkNames(values);
+    const { patch, errors: found } = namesToSave(namesOf(profile), values);
     if (Object.keys(found).length > 0) return showErrors(found);
     setErrors({});
-    const patch = changedNames(namesOf(profile), values);
     if (Object.keys(patch).length === 0) {
       setValues(namesOf(profile));
       setNameMessage({ kind: "saved", key: "unchanged" });

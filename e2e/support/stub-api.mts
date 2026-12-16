@@ -1131,7 +1131,8 @@ async function answerProfile(
   const route = `${request.method} ${request.url}`;
 
   // Not in the API: { email, language?, busyWrites?, pictureRefusals?,
-  // silentWrites?, readFails?, pictureLate?, writeLate? }, answering the log.
+  // silentWrites?, readFails?, pictureLate?, writeLate?, firstName?,
+  // lastName? }, answering the log.
   if (route === "POST /stub/profile") {
     const body = await readBody(request);
     const state = profileOf(String(body.email));
@@ -1150,6 +1151,14 @@ async function answerProfile(
       state.pictureLate = body.pictureLate;
     }
     if (typeof body.writeLate === "number") state.writeLate = body.writeLate;
+    // Names as v1 may have stored them, broken rules and all.
+    const account = accounts.get(String(body.email));
+    if (account && typeof body.firstName === "string") {
+      account.firstName = body.firstName;
+    }
+    if (account && typeof body.lastName === "string") {
+      account.lastName = body.lastName;
+    }
     const { language, patches, uploads } = state;
     json(response, 200, {
       language,

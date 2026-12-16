@@ -247,7 +247,8 @@ export type ProfileInStub = {
  * the next uploads (`pictureRefusals`: a 400's `reason`, or 408, 413, 503),
  * whether reading the profile fails (`readFails`), how long a picture takes
  * (`pictureLate`) and how long a change of the names or the language takes
- * (`writeLate`).
+ * (`writeLate`). `firstName` and `lastName` store names as the old app may
+ * have, without the rules.
  */
 export async function profileInStub(
   request: APIRequestContext,
@@ -260,6 +261,8 @@ export async function profileInStub(
     readFails?: boolean;
     pictureLate?: number;
     writeLate?: number;
+    firstName?: string;
+    lastName?: string;
   } = {},
 ): Promise<ProfileInStub> {
   const response = await request.post(`${stubURL}/stub/profile`, {

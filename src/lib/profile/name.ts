@@ -32,24 +32,36 @@ export function checkName(value: string): NameErrorCode | undefined {
   return undefined;
 }
 
-export function checkNames(values: Names): NameFieldErrors {
-  const errors: NameFieldErrors = {};
-  for (const field of nameFields) {
-    const error = checkName(values[field]);
-    if (error) errors[field] = error;
-  }
-  return errors;
-}
-
 /**
  * What to send: only the names that differ from the saved ones once trimmed,
- * trimmed. Empty when nothing changed.
+ * trimmed. A name left as it is saved is not sent, even when the old app
+ * saved it with spaces around it. Empty when nothing changed.
  */
 export function changedNames(saved: Names, values: Names): Partial<Names> {
   const patch: Partial<Names> = {};
   for (const field of nameFields) {
+    if (values[field] === saved[field]) continue;
     const value = values[field].trim();
     if (value !== saved[field]) patch[field] = value;
   }
   return patch;
+}
+
+/**
+ * What to send, and the rules it breaks. Only what is sent is checked: the old
+ * app took any name, and one the user leaves as it is must not keep them
+ * from changing the other. A name the user cleared is a change, and checked.
+ */
+export function namesToSave(
+  saved: Names,
+  values: Names,
+): { patch: Partial<Names>; errors: NameFieldErrors } {
+  const patch = changedNames(saved, values);
+  const errors: NameFieldErrors = {};
+  for (const field of nameFields) {
+    if (!(field in patch)) continue;
+    const error = checkName(values[field]);
+    if (error) errors[field] = error;
+  }
+  return { patch, errors };
 }

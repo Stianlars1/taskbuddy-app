@@ -32,8 +32,8 @@ import { formatLongDay, todayIn } from "@/lib/date/calendar";
 import type { Profile } from "@/lib/profile/profile";
 import { isTimeZone } from "@/lib/zone/zone";
 import { isApiError } from "@/server/api/errors";
-import { getMe } from "@/server/api/me";
 import { getTimeZone } from "@/server/api/time-zone";
+import { getCurrentMe } from "@/server/session/current-user";
 import { withAccessToken } from "@/server/session/with-access-token";
 import { readZoneCookies } from "@/server/zone/cookies";
 import { currentTimeZone } from "@/server/zone/user-zone";
@@ -159,8 +159,8 @@ async function ProfileWithData({ unavailable }: { unavailable: string }) {
   await connection();
   let profile: Profile | null = null;
   try {
-    const { firstName, lastName, email, pictureUrl } =
-      await withAccessToken(getMe);
+    // The sidebar reads the same, once per render (`cache`).
+    const { firstName, lastName, email, pictureUrl } = await getCurrentMe();
     profile = { firstName, lastName, email, pictureUrl };
   } catch (error) {
     unstable_rethrow(error);

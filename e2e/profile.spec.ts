@@ -125,7 +125,7 @@ const sidebarPicture = (page: Page) => userMenuButton(page).locator("img");
  */
 async function chooseLanguage(page: Page, name: string) {
   const choice = page
-    .locator("#language")
+    .locator("#language:visible")
     .getByRole("radio", { name: new RegExp(`^${name}`) });
   await expect(choice).toContainText(/\d{4}/);
   await choice.click();
@@ -176,6 +176,25 @@ test.describe("Settings › Profil", () => {
     // Saved for good: the page as it comes from the server.
     await page.reload();
     await expect(last).toHaveValue("Haugen Lie");
+  });
+
+  test("saves one name when the other, untouched, breaks the rule", async ({
+    page,
+  }) => {
+    // The old app took any last name, the empty one too.
+    const account = await existingAccount(page.request);
+    await profileInStub(page.request, account, { lastName: "" });
+    await openProfile(page, account);
+    const first = profile(page).getByRole("textbox", { name: "First name" });
+    await first.fill("Ola");
+    await first.press("Enter");
+    await expect(nameStatus(page)).toHaveText("The profile is saved.");
+    await expect(
+      profile(page).getByRole("textbox", { name: "Last name" }),
+    ).not.toHaveAttribute("aria-invalid", "true");
+    expect((await profileInStub(page.request, account)).patches).toEqual([
+      { firstName: "Ola" },
+    ]);
   });
 
   test("checks the names before they are sent, and cancels", async ({

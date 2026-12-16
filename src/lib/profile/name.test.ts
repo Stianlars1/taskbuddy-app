@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { changedNames, checkName, checkNames } from "./name";
+import { changedNames, checkName, namesToSave } from "./name";
 
 describe("a name", () => {
   it.each([
@@ -27,13 +27,37 @@ describe("a name", () => {
   ])("%j is %s", (value, error) => {
     expect(checkName(value)).toBe(error);
   });
+});
 
-  it("is checked field by field", () => {
-    expect(checkNames({ firstName: "", lastName: "a\tb" })).toEqual({
-      firstName: "required",
-      lastName: "oneLine",
+describe("what is checked", () => {
+  const saved = { firstName: "Kari", lastName: "Nordmann" };
+
+  it("is each name that is sent", () => {
+    expect(namesToSave(saved, { firstName: "", lastName: "a\tb" })).toEqual({
+      patch: { firstName: "", lastName: "a\tb" },
+      errors: { firstName: "required", lastName: "oneLine" },
     });
-    expect(checkNames({ firstName: "Kari", lastName: "N" })).toEqual({});
+    expect(namesToSave(saved, { firstName: "Ola", lastName: "N" })).toEqual({
+      patch: { firstName: "Ola", lastName: "N" },
+      errors: {},
+    });
+  });
+
+  it("is not a name left as the old app saved it", () => {
+    for (const lastName of ["", "   ", "a\tb", "x".repeat(101)]) {
+      const old = { firstName: "Kari", lastName };
+      expect(namesToSave(old, { firstName: "Ola", lastName })).toEqual({
+        patch: { firstName: "Ola" },
+        errors: {},
+      });
+    }
+  });
+
+  it("is a name the user cleared", () => {
+    expect(namesToSave(saved, { firstName: "Kari", lastName: " " })).toEqual({
+      patch: { lastName: "" },
+      errors: { lastName: "required" },
+    });
   });
 });
 
