@@ -4,7 +4,7 @@ import { hasLocale } from "next-intl";
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 
-import { routing } from "@/i18n/routing";
+import { type Locale, routing } from "@/i18n/routing";
 import {
   type AuthAlert,
   type AuthFormState,
@@ -19,6 +19,7 @@ import {
 
 import { type Session, signIn, signUp } from "../api/auth";
 import { isApiError } from "../api/errors";
+import { patchMe } from "../api/me";
 import { verifyRecaptcha } from "../recaptcha/verify";
 import { writeSessionCookies } from "../session/cookies";
 import { clearSavedZone } from "../zone/cookies";
@@ -57,6 +58,22 @@ function alertFor(error: unknown): AuthAlert {
   return { kind: "unavailable" };
 }
 
+function formLocale(data: FormData): Locale {
+  const locale = data.get("locale");
+  return hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
+}
+
+/**
+ * Where to go after signing in or up: the page the user was on the way to
+ * (`next`), else the start page in the sign-in page's language. The account's
+ * language is not asked: an account from the old app often has one nobody
+ * chose, and a Norwegian browser on /nb/sign-in has no other sign of its own.
+ */
+function destination(data: FormData): string {
+  // Decided here in every case: the browser only goes where it is told.
+  return safeNext(data.get("next")) ?? `/${formLocale(data)}`;
+}
+
 /** Throws when it ends in a redirect, so not inside a `try`. */
 async function enterApp(
   session: Session,
@@ -66,10 +83,7 @@ async function enterApp(
   writeSessionCookies(store, session);
   // A zone saved for whoever was signed in before (src/server/zone).
   clearSavedZone(store);
-  const locale = data.get("locale");
-  const home = `/${hasLocale(routing.locales, locale) ? locale : routing.defaultLocale}`;
-  // Decided here in both cases: the browser only goes where it is told.
-  const goTo = safeNext(data.get("next")) ?? home;
+  const goTo = destination(data);
   // Next drops a redirect when the visitor navigates before it arrives, and the
   // router would keep the document, with Google's script in it.
   if (data.has(scriptField)) return { goTo };
@@ -132,6 +146,14 @@ export async function signUpAction(
     session = await signUp(parsed.data);
   } catch (error) {
     return { alert: alertFor(error), values };
+  }
+  // The language the account was made in is its language (mails, and the
+  // app's own choice later). The account exists either way.
+  try {
+    await patchMe(session.accessToken, { language: formLocale(data) });
+  } catch (error) {
+    if (!isApiError(error)) throw error;
+    console.error(`Signed up without saving the language. ${error.message}`);
   }
   return enterApp(session, data);
 }

@@ -61,15 +61,3 @@ export function SettingsCard({
     </div>
   );
 }
-
-/** A section a later change fills: what it will hold, and no controls. */
-export function SoonCard({ badge, text }: { badge: string; text: string }) {
-  return (
-    <SettingsCard className="items-start gap-2 border-dashed shadow-none">
-      <span className="rounded-full bg-muted px-2 text-xs/5 font-medium text-muted-foreground">
-        {badge}
-      </span>
-      <p className="text-sm text-muted-foreground">{text}</p>
-    </SettingsCard>
-  );
-}

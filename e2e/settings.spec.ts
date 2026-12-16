@@ -87,11 +87,6 @@ test.describe("Settings", () => {
           .getByRole("heading", { name, exact: true }),
       ).toBeVisible();
     }
-    // The section a later change fills has nothing to press yet.
-    await expect(
-      page.getByRole("region", { name: "Profile" }).getByRole("button"),
-    ).toHaveCount(0);
-
     await nav.getByRole("link", { name: "Time zone" }).click();
     await expect(page).toHaveURL("/en/settings#time-zone");
     await expect(nav.getByRole("link", { name: "Time zone" })).toHaveAttribute(

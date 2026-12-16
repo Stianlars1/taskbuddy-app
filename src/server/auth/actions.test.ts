@@ -38,9 +38,32 @@ const session = {
   },
 };
 
+const me = (language: "nb" | "en") => ({
+  firstName,
+  lastName,
+  email,
+  language,
+  timeZone: "Europe/Oslo",
+  timeZoneMode: "AUTO",
+  pictureUrl: null,
+  pendingEmail: null,
+});
+
+/** The language saved on sign-up, unless a test queued its own answer. */
+async function profileAnswer(url: URL | string, init: RequestInit) {
+  if (!String(url).endsWith("/api/v2/me") || init.method !== "PATCH") {
+    throw new TypeError("not mocked");
+  }
+  const { language } = JSON.parse(String(init.body)) as {
+    language: "nb" | "en";
+  };
+  return Response.json(me(language));
+}
+
 beforeEach(() => {
   cookieStore.set.mockReset();
   fetchMock.mockReset();
+  fetchMock.mockImplementation(profileAnswer);
   error.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("API_BASE_URL", "https://api.example.test");
@@ -74,9 +97,13 @@ const google = (changes: Record<string, unknown> = {}) =>
     }),
   );
 
-/** What the API was sent in the last call. */
+/** The calls to the API that are not about the profile, in order. */
+const authCalls = () =>
+  fetchMock.mock.calls.filter(([url]) => !String(url).endsWith("/api/v2/me"));
+
+/** What the API was sent in the last call for the session. */
 const sent = () => {
-  const [url, init] = fetchMock.mock.lastCall!;
+  const [url, init] = authCalls().at(-1)!;
   return { url: String(url), body: JSON.parse(String(init.body)) as unknown };
 };
 
@@ -330,6 +357,63 @@ describe("the reCAPTCHA check on sign-up", () => {
     vi.stubEnv("RECAPTCHA_SECRET_KEY", undefined);
     apiAccepts();
     expect(await destination(signInAction({}, form(signInFields)))).toBe("/en");
+    // The session alone: no check.
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the language after signing in", () => {
+  const signIn = (fields: Record<string, string>) =>
+    destination(signInAction({}, form({ ...signInFields, ...fields })));
+
+  it("is the sign-in page's, and the account is neither asked nor changed", async () => {
+    for (const locale of ["nb", "en"]) {
+      apiAccepts();
+      expect(await signIn({ locale })).toBe(`/${locale}`);
+    }
+    // The two sessions, nothing about the profile.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain(
+      "https://api.example.test/api/v2/me",
+    );
+  });
+
+  it("is the address's when it named a page, the start page too", async () => {
+    apiAccepts();
+    expect(await signIn({ locale: "nb", next: "/en/settings#language" })).toBe(
+      "/en/settings#language",
+    );
+    apiAccepts();
+    expect(await signIn({ locale: "nb", next: "/en?from=mail" })).toBe(
+      "/en?from=mail",
+    );
+  });
+});
+
+describe("the language after signing up", () => {
+  it("is saved on the account: the sign-up page's", async () => {
+    google();
+    apiAccepts();
+    expect(
+      await destination(
+        signUpAction({}, form({ ...signUpFields, locale: "nb" })),
+      ),
+    ).toBe("/nb");
+    const [url, init] = fetchMock.mock.lastCall!;
+    expect(String(url)).toBe("https://api.example.test/api/v2/me");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(String(init.body))).toEqual({ language: "nb" });
+  });
+
+  it("does not stop the sign-up when it cannot be saved", async () => {
+    google();
+    apiAccepts();
+    api("down", { status: 503 });
+    expect(
+      await destination(
+        signUpAction({}, form({ ...signUpFields, locale: "nb" })),
+      ),
+    ).toBe("/nb");
+    expect(error).toHaveBeenCalledTimes(1);
   });
 });

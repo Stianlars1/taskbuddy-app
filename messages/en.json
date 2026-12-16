@@ -740,11 +740,51 @@
     "title": "Settings",
     "description": "Your profile, your password and how TaskBuddy looks.",
     "sections": "Settings",
-    "soon": "Coming soon",
+    "loading": "Loading the profile…",
     "profile": {
       "title": "Profile",
       "description": "Your name and picture are shown on the tasks you are responsible for.",
-      "soon": "You will soon be able to change your name, e-mail address and picture here."
+      "names": "Name",
+      "unavailable": "We couldn't load your profile. Reload the page to try again.",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "email": "E-mail",
+      "emailHint": "You sign in with this address.",
+      "cancel": "Cancel",
+      "submit": "Save the profile",
+      "submitting": "Saving…",
+      "saved": "The profile is saved.",
+      "unchanged": "No changes to save.",
+      "busy": "The account is being changed somewhere else right now. Try again in a moment.",
+      "failed": "We couldn't save the profile. Try again.",
+      "unknown": "We got no answer and can't tell whether the profile was saved. Reload the page to see.",
+      "errors": {
+        "required": "Enter a name.",
+        "tooLong": "100 characters at most.",
+        "oneLine": "The name must be on one line, without tabs."
+      },
+      "picture": {
+        "choose": "Upload a new picture",
+        "uploading": "Uploading…",
+        "remove": "Remove the picture",
+        "removing": "Removing…",
+        "hint": "JPG or PNG. The picture is cropped to a circle.",
+        "saved": "The picture is saved.",
+        "removed": "The picture is removed.",
+        "failed": "We couldn't save the picture. Your picture is unchanged. Try again.",
+        "removeFailed": "We couldn't remove the picture. Try again.",
+        "unknown": "We got no answer. The picture shown now is the one that is saved.",
+        "unknownUnread": "We got no answer and can't tell whether the picture changed. Reload the page to see.",
+        "refused": {
+          "tooLarge": "The picture is too large. Choose a smaller one.",
+          "tooManyPixels": "The picture has too many pixels. Choose a smaller one.",
+          "notJpegOrPng": "Choose a JPG or PNG picture.",
+          "unreadable": "The picture couldn't be read. Choose another one.",
+          "tooSlow": "The upload took too long. Try again.",
+          "busy": "Many pictures are being uploaded right now. Try again in a moment.",
+          "accountBusy": "The account is being changed somewhere else right now. Try again in a moment."
+        }
+      }
     },
     "password": {
       "title": "Password",
@@ -778,7 +818,8 @@
     },
     "language": {
       "title": "Language",
-      "description": "Applies to menus, buttons and dates. Your content is not changed."
+      "description": "Applies to menus, buttons and dates. Your content is not changed.",
+      "saveFailed": "The language wasn't saved on your account. It applies on this device only until you try again."
     },
     "timeZone": {
       "title": "Time zone",

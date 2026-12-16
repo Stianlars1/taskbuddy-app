@@ -740,11 +740,51 @@
     "title": "Innstillinger",
     "description": "Profilen din, passordet og hvordan TaskBuddy ser ut.",
     "sections": "Innstillinger",
-    "soon": "Kommer snart",
+    "loading": "Henter profilen …",
     "profile": {
       "title": "Profil",
       "description": "Navnet og bildet vises på oppgavene du har ansvaret for.",
-      "soon": "Her kan du snart endre navnet, e-postadressen og bildet ditt."
+      "names": "Navn",
+      "unavailable": "Fikk ikke hentet profilen. Last inn siden på nytt for å prøve igjen.",
+      "firstName": "Fornavn",
+      "lastName": "Etternavn",
+      "email": "E-post",
+      "emailHint": "Du logger inn med denne adressen.",
+      "cancel": "Avbryt",
+      "submit": "Lagre profilen",
+      "submitting": "Lagrer …",
+      "saved": "Profilen er lagret.",
+      "unchanged": "Ingen endringer å lagre.",
+      "busy": "Kontoen endres et annet sted akkurat nå. Prøv igjen om litt.",
+      "failed": "Fikk ikke lagret profilen. Prøv igjen.",
+      "unknown": "Vi fikk ikke svar, og vet ikke om profilen ble lagret. Last inn siden på nytt for å se.",
+      "errors": {
+        "required": "Skriv inn et navn.",
+        "tooLong": "Høyst 100 tegn.",
+        "oneLine": "Navnet må stå på én linje, uten tabulatorer."
+      },
+      "picture": {
+        "choose": "Last opp nytt bilde",
+        "uploading": "Laster opp …",
+        "remove": "Fjern bildet",
+        "removing": "Fjerner …",
+        "hint": "JPG eller PNG. Bildet beskjæres til en sirkel.",
+        "saved": "Bildet er lagret.",
+        "removed": "Bildet er fjernet.",
+        "failed": "Fikk ikke lagret bildet. Bildet ditt er ikke endret. Prøv igjen.",
+        "removeFailed": "Fikk ikke fjernet bildet. Prøv igjen.",
+        "unknown": "Vi fikk ikke svar. Bildet som vises nå, er det som er lagret.",
+        "unknownUnread": "Vi fikk ikke svar, og vet ikke om bildet ble endret. Last inn siden på nytt for å se.",
+        "refused": {
+          "tooLarge": "Bildet er for stort. Velg et mindre bilde.",
+          "tooManyPixels": "Bildet har for mange piksler. Velg et mindre bilde.",
+          "notJpegOrPng": "Velg et bilde i JPG- eller PNG-format.",
+          "unreadable": "Bildet kunne ikke leses. Velg et annet bilde.",
+          "tooSlow": "Opplastingen tok for lang tid. Prøv igjen.",
+          "busy": "Mange laster opp bilder akkurat nå. Prøv igjen om litt.",
+          "accountBusy": "Kontoen endres et annet sted akkurat nå. Prøv igjen om litt."
+        }
+      }
     },
     "password": {
       "title": "Passord",
@@ -778,7 +818,8 @@
     },
     "language": {
       "title": "Språk",
-      "description": "Gjelder menyer, knapper og datoer. Innholdet ditt endres ikke."
+      "description": "Gjelder menyer, knapper og datoer. Innholdet ditt endres ikke.",
+      "saveFailed": "Språket ble ikke lagret på kontoen. Det gjelder bare på denne enheten til du prøver igjen."
     },
     "timeZone": {
       "title": "Tidssone",

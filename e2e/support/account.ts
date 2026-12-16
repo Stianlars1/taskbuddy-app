@@ -226,6 +226,54 @@ export async function sessionInStub(
   return (await response.json()) as SessionLog;
 }
 
+export type ProfileInStub = {
+  language: "nb" | "en";
+  /** The bodies of `PATCH /api/v2/me`, oldest first. */
+  patches: unknown[];
+  /** How many times the app read `GET /api/v2/me`. */
+  meReads: number;
+  /** Each picture that reached the stub, oldest first. */
+  uploads: {
+    contentType: string;
+    bytes: number;
+    width: number | null;
+    height: number | null;
+  }[];
+  hasPicture: boolean;
+};
+
+/**
+ * The account's profile in the stub API, and its knobs: the language saved on
+ * the account, how many of the next writes are refused with 409 ACCOUNT_BUSY
+ * (`busyWrites`) or made and never answered (`silentWrites`), the answers of
+ * the next uploads (`pictureRefusals`: a 400's `reason`, or 408, 413, 503),
+ * whether reading the profile fails (`readFails`), how long a picture takes
+ * (`pictureLate`) and how long a change of the names or the language takes
+ * (`writeLate`). `firstName` and `lastName` store names as the old app may
+ * have, without the rules.
+ */
+export async function profileInStub(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  change: {
+    language?: "nb" | "en";
+    busyWrites?: number;
+    silentWrites?: number;
+    pictureRefusals?: (string | number)[];
+    readFails?: boolean;
+    pictureLate?: number;
+    writeLate?: number;
+    firstName?: string;
+    lastName?: string;
+  } = {},
+): Promise<ProfileInStub> {
+  const response = await request.post(`${stubURL}/stub/profile`, {
+    data: { email, ...change },
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as ProfileInStub;
+}
+
 /**
  * Gives the account `tags` on no task, with a colour of their own when one is
  * given (cards added afterwards with the same names have these tags), deletes

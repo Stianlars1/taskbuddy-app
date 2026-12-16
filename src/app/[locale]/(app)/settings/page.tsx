@@ -11,9 +11,13 @@ import { Appearance } from "@/components/settings/appearance";
 import { Language } from "@/components/settings/language";
 import { PasswordSetting } from "@/components/settings/password";
 import {
+  ProfileSetting,
+  ProfileLoading,
+  ProfileUnavailable,
+} from "@/components/settings/profile";
+import {
   SettingsCard,
   SettingsSectionBlock,
-  SoonCard,
 } from "@/components/settings/section";
 import {
   type SettingsSection,
@@ -26,10 +30,12 @@ import type { KnownZone } from "@/components/zone/zone-state";
 import { routing } from "@/i18n/routing";
 import { tagTone } from "@/lib/board/columns";
 import { formatLongDay, todayIn } from "@/lib/date/calendar";
+import type { Profile } from "@/lib/profile/profile";
 import { isTimeZone } from "@/lib/zone/zone";
 import { isApiError } from "@/server/api/errors";
 import { getTags } from "@/server/api/tags";
 import { getTimeZone } from "@/server/api/time-zone";
+import { getCurrentMe } from "@/server/session/current-user";
 import { withAccessToken } from "@/server/session/with-access-token";
 import { readZoneCookies } from "@/server/zone/cookies";
 import { currentTimeZone } from "@/server/zone/user-zone";
@@ -46,8 +52,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Settings, as the design's frame `Innstillinger`: a nav to the sections and
-// the sections, each its heading beside its card. Profil is filled by a later
-// change and says so. Everything outside the
+// the sections, each its heading beside its card. Everything outside the
 // <Suspense> boundaries is made when the app is built: nothing about a user
 // may be put there.
 export default async function SettingsPage() {
@@ -63,9 +68,6 @@ export default async function SettingsPage() {
     title: titles[name],
     description: t(`${name}.description`),
   });
-  const soon = (name: "profile") => (
-    <SoonCard badge={t("soon")} text={t(`${name}.soon`)} />
-  );
 
   return (
     <div className="w-full p-4 md:px-10 md:py-8">
@@ -83,6 +85,8 @@ export default async function SettingsPage() {
         <NextIntlClientProvider
           messages={{
             Settings: {
+              profile: messages.profile,
+              language: messages.language,
               timeZone: messages.timeZone,
               password: messages.password,
               account: messages.account,
@@ -92,7 +96,9 @@ export default async function SettingsPage() {
         >
           <div className="min-w-0">
             <SettingsSectionBlock {...section("profile")}>
-              {soon("profile")}
+              <Suspense fallback={<ProfileLoading text={t("loading")} />}>
+                <ProfileWithData unavailable={t("profile.unavailable")} />
+              </Suspense>
             </SettingsSectionBlock>
             <SettingsSectionBlock {...section("password")}>
               <PasswordSetting />
@@ -147,6 +153,30 @@ export default async function SettingsPage() {
         </NextIntlClientProvider>
       </div>
     </div>
+  );
+}
+
+/**
+ * The profile as the API has it. When the API cannot answer there is nothing
+ * to change: the section says so, and the rest of the page stays.
+ */
+async function ProfileWithData({ unavailable }: { unavailable: string }) {
+  await connection();
+  let profile: Profile | null = null;
+  try {
+    // The sidebar reads the same, once per render (`cache`).
+    const { firstName, lastName, email, pictureUrl } = await getCurrentMe();
+    profile = { firstName, lastName, email, pictureUrl };
+  } catch (error) {
+    unstable_rethrow(error);
+    if (!isApiError(error)) throw error;
+    // The message names the kind and the status, not the token.
+    console.error(`Settings are shown without the profile. ${error.message}`);
+  }
+  return profile ? (
+    <ProfileSetting initial={profile} />
+  ) : (
+    <ProfileUnavailable text={unavailable} />
   );
 }
 

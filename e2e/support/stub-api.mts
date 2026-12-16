@@ -1067,6 +1067,338 @@ async function answerSessions(
   return true;
 }
 
+// The profile (MeV2Controller: GET and PATCH /api/v2/me, the picture), with
+// knobs and a log of their own for the tests, kept by e-mail:
+// `POST /stub/profile`. The picture is served by the stub itself, at a link
+// that is new on every read, as the API's signed links are.
+
+type StubPicture = { bytes: Buffer; contentType: string };
+
+type ProfileState = {
+  /** `user_settings.language`: "en" until it is changed, as in the API. */
+  language: "nb" | "en";
+  picture: StubPicture | null;
+  /** The bodies of `PATCH /api/v2/me`, as sent, oldest first. */
+  patches: unknown[];
+  /** How many times `GET /api/v2/me` was asked for. */
+  meReads: number;
+  /** Each picture that reached the stub: its type, size and dimensions. */
+  uploads: {
+    contentType: string;
+    bytes: number;
+    width: number | null;
+    height: number | null;
+  }[];
+  /** How many of the next writes are refused with 409 ACCOUNT_BUSY. */
+  busyWrites: number;
+  /**
+   * The answer of the next uploads, one each: a `reason` of a 400, or a
+   * status (408, 413, 503) of its own. The picture is not stored.
+   */
+  pictureRefusals: (string | number)[];
+  /** How many of the next writes are made but never answered. */
+  silentWrites: number;
+  /** While true, GET /api/v2/me fails with 500. */
+  readFails: boolean;
+  /** How many milliseconds a picture takes. */
+  pictureLate: number;
+  /** How many milliseconds a change of the names or the language takes. */
+  writeLate: number;
+};
+
+const profiles = new Map<string, ProfileState>();
+function profileOf(email: string): ProfileState {
+  let state = profiles.get(email);
+  if (!state) {
+    state = {
+      language: "en",
+      picture: null,
+      patches: [],
+      meReads: 0,
+      uploads: [],
+      busyWrites: 0,
+      pictureRefusals: [],
+      silentWrites: 0,
+      readFails: false,
+      pictureLate: 0,
+      writeLate: 0,
+    };
+    profiles.set(email, state);
+  }
+  return state;
+}
+
+/** The links handed out: each opens one picture, as a signed link does. */
+const pictureLinks = new Map<string, StubPicture>();
+
+/** Like PictureImage.sniff: the type by the first bytes. */
+function sniffPicture(bytes: Buffer): string | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  return png.every((byte, index) => bytes[index] === byte) ? "image/png" : null;
+}
+
+/** Width and height from a PNG's header or a JPEG's frame, or null. */
+function dimensionsOf(bytes: Buffer): { width: number; height: number } | null {
+  if (bytes[0] === 0x89 && bytes.length >= 24) {
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  }
+  let at = 2;
+  while (at + 9 < bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1]!;
+    const length = bytes.readUInt16BE(at + 2);
+    // SOF0 to SOF15, without DHT (C4), JPG (C8) and DAC (CC).
+    if (
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      ![0xc4, 0xc8, 0xcc].includes(marker)
+    ) {
+      return {
+        height: bytes.readUInt16BE(at + 5),
+        width: bytes.readUInt16BE(at + 7),
+      };
+    }
+    at += 2 + length;
+  }
+  return null;
+}
+
+function meOf(request: IncomingMessage, account: Account) {
+  const state = profileOf(account.email);
+  let pictureUrl: string | null = null;
+  if (state.picture) {
+    const link = randomBytes(16).toString("hex");
+    pictureLinks.set(link, state.picture);
+    pictureUrl = `http://${request.headers.host}/stub/pictures/${link}`;
+  }
+  return {
+    firstName: account.firstName,
+    lastName: account.lastName,
+    email: account.email,
+    language: state.language,
+    timeZone: "Europe/Oslo",
+    timeZoneMode: "AUTO",
+    pictureUrl,
+    pendingEmail: null,
+  };
+}
+
+/** The body as bytes, at most `max` + 1 of them. */
+async function readBytes(
+  request: IncomingMessage,
+  max: number,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    chunks.push(chunk as Buffer);
+    size += (chunk as Buffer).length;
+    if (size > max) break;
+  }
+  return Buffer.concat(chunks);
+}
+
+const maxPictureBytes = 5 * 1024 * 1024;
+
+/** True when it answered: a profile route, or the stub's own. */
+async function answerProfile(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<boolean> {
+  const route = `${request.method} ${request.url}`;
+
+  // Not in the API: { email, language?, busyWrites?, pictureRefusals?,
+  // silentWrites?, readFails?, pictureLate?, writeLate?, firstName?,
+  // lastName? }, answering the log.
+  if (route === "POST /stub/profile") {
+    const body = await readBody(request);
+    const state = profileOf(String(body.email));
+    if (body.language === "nb" || body.language === "en") {
+      state.language = body.language;
+    }
+    if (typeof body.busyWrites === "number") state.busyWrites = body.busyWrites;
+    if (Array.isArray(body.pictureRefusals)) {
+      state.pictureRefusals = body.pictureRefusals as (string | number)[];
+    }
+    if (typeof body.silentWrites === "number") {
+      state.silentWrites = body.silentWrites;
+    }
+    if (typeof body.readFails === "boolean") state.readFails = body.readFails;
+    if (typeof body.pictureLate === "number") {
+      state.pictureLate = body.pictureLate;
+    }
+    if (typeof body.writeLate === "number") state.writeLate = body.writeLate;
+    // Names as v1 may have stored them, broken rules and all.
+    const account = accounts.get(String(body.email));
+    if (account && typeof body.firstName === "string") {
+      account.firstName = body.firstName;
+    }
+    if (account && typeof body.lastName === "string") {
+      account.lastName = body.lastName;
+    }
+    const { language, patches, meReads, uploads } = state;
+    json(response, 200, {
+      language,
+      patches,
+      meReads,
+      uploads,
+      hasPicture: state.picture !== null,
+    });
+    return true;
+  }
+
+  if (request.method === "GET" && request.url?.startsWith("/stub/pictures/")) {
+    const picture = pictureLinks.get(
+      request.url.slice("/stub/pictures/".length),
+    );
+    if (!picture) return (response.writeHead(404).end(), true);
+    response.writeHead(200, { "content-type": picture.contentType });
+    response.end(picture.bytes);
+    return true;
+  }
+
+  const routes = [
+    "GET /api/v2/me",
+    "PATCH /api/v2/me",
+    "PUT /api/v2/me/picture",
+    "DELETE /api/v2/me/picture",
+  ];
+  if (!routes.includes(route)) return false;
+  const account = caller(request);
+  if (account === "unauthorized") {
+    return (fail(response, 401, "UNAUTHENTICATED"), true);
+  }
+  if (account.away) return (response.destroy(), true);
+  const state = profileOf(account.email);
+
+  if (route === "GET /api/v2/me") {
+    state.meReads += 1;
+    await new Promise((resolve) => setTimeout(resolve, account.late));
+    if (state.readFails) {
+      json(response, 500, { status: 500, error: "Internal Server Error" });
+      return true;
+    }
+    json(response, 200, meOf(request, account));
+    return true;
+  }
+
+  /** Made, and then not answered: as a connection lost on the way back. */
+  const silent = () => {
+    if (state.silentWrites <= 0) return false;
+    state.silentWrites -= 1;
+    response.destroy();
+    return true;
+  };
+
+  if (route === "PATCH /api/v2/me") {
+    let body: unknown;
+    try {
+      body = JSON.parse(await readText(request));
+    } catch {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    state.patches.push(body);
+    // Like MePatch.from: at least one of the three, nothing else.
+    const fields = ["firstName", "lastName", "language"];
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    const values = body as Record<string, unknown>;
+    const keys = Object.keys(values);
+    if (keys.length === 0 || keys.some((key) => !fields.includes(key))) {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    const first =
+      "firstName" in values ? textLine(values.firstName, 100) : undefined;
+    const last =
+      "lastName" in values ? textLine(values.lastName, 100) : undefined;
+    const language = values.language;
+    if (
+      first === null ||
+      last === null ||
+      ("language" in values && language !== "nb" && language !== "en")
+    ) {
+      return (fail(response, 400, "VALIDATION_FAILED"), true);
+    }
+    if (state.busyWrites > 0) {
+      state.busyWrites -= 1;
+      return (fail(response, 409, "ACCOUNT_BUSY"), true);
+    }
+    await new Promise((resolve) => setTimeout(resolve, state.writeLate));
+    if (first !== undefined) account.firstName = first;
+    if (last !== undefined) account.lastName = last;
+    if (language === "nb" || language === "en") state.language = language;
+    if (silent()) return true;
+    json(response, 200, meOf(request, account));
+    return true;
+  }
+
+  if (route === "DELETE /api/v2/me/picture") {
+    if (state.busyWrites > 0) {
+      state.busyWrites -= 1;
+      return (fail(response, 409, "ACCOUNT_BUSY"), true);
+    }
+    state.picture = null;
+    if (silent()) return true;
+    response.writeHead(204).end();
+    return true;
+  }
+
+  // PUT /api/v2/me/picture: the body is the picture, as in the API.
+  const type = request.headers["content-type"] ?? "";
+  if (type.startsWith("multipart/") || type.includes("form-urlencoded")) {
+    return (fail(response, 415, "UNSUPPORTED_MEDIA_TYPE"), true);
+  }
+  const bytes = await readBytes(request, maxPictureBytes);
+  if (bytes.length > maxPictureBytes) {
+    fail(response, 413, "PAYLOAD_TOO_LARGE", { maxBytes: maxPictureBytes });
+    return true;
+  }
+  await new Promise((resolve) => setTimeout(resolve, state.pictureLate));
+  const size = dimensionsOf(bytes);
+  state.uploads.push({
+    contentType: type,
+    bytes: bytes.length,
+    width: size?.width ?? null,
+    height: size?.height ?? null,
+  });
+  const refusal = state.pictureRefusals.shift();
+  if (typeof refusal === "string") {
+    fail(response, 400, "VALIDATION_FAILED", {
+      field: "picture",
+      reason: refusal,
+    });
+    return true;
+  }
+  if (refusal === 408) return (fail(response, 408, "PICTURE_TOO_SLOW"), true);
+  if (refusal === 413) {
+    fail(response, 413, "PAYLOAD_TOO_LARGE", { maxBytes: maxPictureBytes });
+    return true;
+  }
+  if (refusal === 503) {
+    // The API's own 503 has a body; what is in front of it may send none.
+    return (fail(response, 503, "PICTURE_BUSY"), true);
+  }
+  const contentType = sniffPicture(bytes);
+  if (!contentType) {
+    fail(response, 400, "VALIDATION_FAILED", {
+      field: "picture",
+      reason: "NOT_JPEG_OR_PNG",
+    });
+    return true;
+  }
+  if (state.busyWrites > 0) {
+    state.busyWrites -= 1;
+    return (fail(response, 409, "ACCOUNT_BUSY"), true);
+  }
+  state.picture = { bytes, contentType };
+  if (silent()) return true;
+  json(response, 200, meOf(request, account));
+  return true;
+}
+
 // The reset links (AuthV2Controller's forgot-password, v1's reset-password in
 // PasswordController), with the mails that would have been sent and knobs of
 // their own: `POST /stub/reset`.
@@ -1368,6 +1700,7 @@ async function answer(
   if (await answerChecklist(request, response)) return;
   if (await answerTimeZone(request, response)) return;
   if (await answerSessions(request, response)) return;
+  if (await answerProfile(request, response)) return;
   if (await answerPasswordReset(request, response)) return;
 
   const boardPath = /^\/api\/v2\/boards(?:\/(\d+))?$/.exec(request.url ?? "");

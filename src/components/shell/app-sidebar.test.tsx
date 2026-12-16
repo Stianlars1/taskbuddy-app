@@ -7,8 +7,8 @@ import { ApiError } from "@/server/api/errors";
 import { SidebarUser } from "./app-sidebar";
 import type { UserMenuTexts } from "./user-menu";
 
-const getCurrentUser = vi.hoisted(() => vi.fn());
-vi.mock("@/server/session/current-user", () => ({ getCurrentUser }));
+const getCurrentMe = vi.hoisted(() => vi.fn());
+vi.mock("@/server/session/current-user", () => ({ getCurrentMe }));
 
 const texts: UserMenuTexts = {
   account: "Account",
@@ -20,28 +20,44 @@ const texts: UserMenuTexts = {
 const log = vi.spyOn(console, "error");
 
 beforeEach(() => {
-  getCurrentUser.mockReset();
+  getCurrentMe.mockReset();
   log.mockReset();
 });
 afterEach(() => {
-  expect(getCurrentUser).toHaveBeenCalledTimes(1);
+  expect(getCurrentMe).toHaveBeenCalledTimes(1);
 });
 
-it("passes the name, the address and the initials on, and no picture", async () => {
-  getCurrentUser.mockResolvedValueOnce({
-    id: 1,
+it("passes the name, the address, the initials and the signed picture on", async () => {
+  const pictureUrl = `https://storage.example/1.png?sig=${Math.random()}`;
+  getCurrentMe.mockResolvedValueOnce({
     email: "kari@example.test",
     firstName: "Kari",
     lastName: "Nordmann",
-    profilePictureUrl: "https://pictures.example/1.png",
+    language: "nb",
+    pictureUrl,
+    pendingEmail: null,
   });
   const { props } = await SidebarUser({ texts });
   expect(props.user).toEqual({
     name: "Kari Nordmann",
     email: "kari@example.test",
     initials: "KN",
+    picture: pictureUrl,
   });
   expect(log).not.toHaveBeenCalled();
+});
+
+it("passes no picture when the account has none", async () => {
+  getCurrentMe.mockResolvedValueOnce({
+    email: "kari@example.test",
+    firstName: "",
+    lastName: "",
+    language: "en",
+    pictureUrl: null,
+    pendingEmail: null,
+  });
+  const { props } = await SidebarUser({ texts });
+  expect(props.user).toMatchObject({ initials: "K", picture: null });
 });
 
 // The menu hides the fault from the user, so the log must have it: on a page
@@ -69,7 +85,7 @@ it.each([
 ])(
   "shows the menu without the user, and logs one line with no more than the kind: %s",
   async (error, said) => {
-    getCurrentUser.mockRejectedValueOnce(error);
+    getCurrentMe.mockRejectedValueOnce(error);
     const { props } = await SidebarUser({ texts });
     expect(props.user).toBeNull();
     expect(log.mock.calls).toEqual([
@@ -79,7 +95,7 @@ it.each([
 );
 
 it("lets the way to sign-in through, and logs nothing", async () => {
-  getCurrentUser.mockImplementationOnce(async () => redirect("/en/sign-in"));
+  getCurrentMe.mockImplementationOnce(async () => redirect("/en/sign-in"));
   await expect(SidebarUser({ texts })).rejects.toMatchObject({
     digest: expect.stringContaining("/en/sign-in"),
   });
@@ -87,7 +103,7 @@ it("lets the way to sign-in through, and logs nothing", async () => {
 });
 
 it("lets an error that is not the API's through", async () => {
-  getCurrentUser.mockRejectedValueOnce(new TypeError("a fault of ours"));
+  getCurrentMe.mockRejectedValueOnce(new TypeError("a fault of ours"));
   await expect(SidebarUser({ texts })).rejects.toThrow("a fault of ours");
   expect(log).not.toHaveBeenCalled();
 });
