@@ -225,3 +225,46 @@ export async function sessionInStub(
   expect(response.status()).toBe(200);
   return (await response.json()) as SessionLog;
 }
+
+export type ResetLog = {
+  /** Forgot-password requests for the address that the API answered 204. */
+  requests: number;
+  /** The tokens of the reset mails to the address, oldest first. */
+  tokens: string[];
+  /** Reset-password requests that came with one of its tokens. */
+  resetAttempts: number;
+};
+
+/**
+ * What the stub API did with reset links for an address: the requests, the
+ * mails (by their tokens, as a mail catcher shows them) and the resets. With
+ * `resetFails` a reset with the address's link fails (500); with `expire` its
+ * link is too old.
+ */
+export async function resetInStub(
+  request: APIRequestContext,
+  { email }: Pick<TestAccount, "email">,
+  change: { resetFails?: boolean; expire?: boolean } = {},
+): Promise<ResetLog> {
+  const response = await request.post(`${stubURL}/stub/reset`, {
+    data: { email, ...change },
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as ResetLog;
+}
+
+/** Asks the stub API for a reset link, and answers its token. */
+export async function resetToken(
+  request: APIRequestContext,
+  account: Pick<TestAccount, "email">,
+): Promise<string> {
+  const response = await request.post(
+    `${stubURL}/api/v2/auth/forgot-password`,
+    { data: { email: account.email } },
+  );
+  expect(response.status()).toBe(204);
+  const { tokens } = await resetInStub(request, account);
+  const token = tokens.at(-1);
+  expect(token).toBeDefined();
+  return token!;
+}
