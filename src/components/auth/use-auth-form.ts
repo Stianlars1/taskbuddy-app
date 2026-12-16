@@ -170,6 +170,8 @@ export function useAuthForm<Field extends string>(
     pending,
     /** Gone while the form is being sent, so the same alert is announced again. */
     alert: pending ? undefined : state.alert,
+    /** The form did its work and the page stays. Gone while it is sent again. */
+    done: !pending && state.done === true,
     alertRef,
     errors,
     /** What was typed before the page was loaded anew. */

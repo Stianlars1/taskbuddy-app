@@ -7,15 +7,24 @@ import { timeZonePath } from "@/lib/zone/path";
 
 /** Where signed-out people are sent, under the locale. */
 export const signInPath = "/sign-in";
-const authPaths = [signInPath, "/sign-up"];
+export const forgotPasswordPath = "/forgot-password";
+const authPaths = [signInPath, "/sign-up", forgotPasswordPath];
+/**
+ * Where the link in the reset mail leads (`?token=`). Not an auth page: a user
+ * who is signed in can use a link too, and is not sent away from it.
+ */
+export const resetPasswordPath = "/reset-password";
 
 export type Place =
   /** No locale in the path (or not a valid path): next-intl deals with it. */
   | { kind: "unlocalized" }
   /** Not an address in this app, and none after next-intl adds a locale. */
   | { kind: "nowhere" }
-  /** "sign-out" is where a POST ends the session: a route handler, no page. */
-  | { kind: "auth" | "protected" | "sign-out"; locale: Locale };
+  /**
+   * "sign-out" is where a POST ends the session: a route handler, no page.
+   * "reset" is the page a reset link opens, for anyone: src/server/auth/reset-token.ts.
+   */
+  | { kind: "auth" | "protected" | "sign-out" | "reset"; locale: Locale };
 
 /**
  * The path as next-intl reads it before it looks for a locale (`decodePathname`
@@ -51,6 +60,12 @@ function splitLocale(path: string): { locale?: Locale; rest: string } {
 const withoutLastSlash = (rest: string) => rest.replace(/\/$/, "");
 const isAuthPath = (rest: string) => authPaths.includes(withoutLastSlash(rest));
 const isSignOutPath = (rest: string) => withoutLastSlash(rest) === signOutPath;
+// Also the page the proxy shows in its place without a token: asked for
+// directly, it is the same page, and no protected one.
+const isResetPath = (rest: string) =>
+  [resetPasswordPath, `${resetPasswordPath}/no-link`].includes(
+    withoutLastSlash(rest),
+  );
 
 /**
  * A path without a locale that asks for a file, or for something other than a
@@ -70,20 +85,29 @@ export function placeOf(pathname: string): Place {
   const { locale, rest } = splitLocale(path);
   if (!locale) return { kind: isNoPage(path) ? "nowhere" : "unlocalized" };
   if (isSignOutPath(rest)) return { kind: "sign-out", locale };
+  if (isResetPath(rest)) return { kind: "reset", locale };
   return { kind: isAuthPath(rest) ? "auth" : "protected", locale };
 }
 
 /**
- * True for a path nobody is sent to after signing in: an auth page, or an
- * address that only takes a POST (signing out, the search, the time-zone report) and has no page. Also without a locale: next-intl
- * adds one and ends at the same place.
+ * True for a path nobody is sent to after signing in: an auth page, the page
+ * of a reset link, or an address that only takes a POST (signing out, the
+ * search, the time-zone report) and has no page. Also without a locale:
+ * next-intl adds one and ends at the same place.
  */
 export function leadsNowhereSignedIn(pathname: string): boolean {
   const { rest } = splitLocale(canonicalPath(pathname) ?? pathname);
   return (
     isAuthPath(rest) ||
+    isResetPath(rest) ||
     isSignOutPath(rest) ||
     withoutLastSlash(rest) === searchPath ||
     withoutLastSlash(rest) === timeZonePath
   );
+}
+
+/** The page of a reset link, with or without a locale. */
+export function isResetPasswordPath(pathname: string): boolean {
+  const { rest } = splitLocale(canonicalPath(pathname) ?? pathname);
+  return isResetPath(rest);
 }

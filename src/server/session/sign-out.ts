@@ -8,6 +8,7 @@ import { routing } from "@/i18n/routing";
 import { deletedNotice, noticeParam } from "@/lib/sign-in-notice";
 
 import { revokeRefreshToken } from "../api/auth";
+import { clearResetToken } from "../auth/reset-token";
 import { clearSavedZone } from "../zone/cookies";
 import { clearSessionCookies, type CookieReader, readSession } from "./cookies";
 import { signInPath } from "./paths";
@@ -98,5 +99,7 @@ export async function signOut(
   clearSessionCookies(response.cookies);
   // The saved zone is this user's (src/server/zone).
   clearSavedZone(response.cookies);
+  // A reset link opened in this browser is not for whoever comes next.
+  clearResetToken(response.cookies);
   return response;
 }

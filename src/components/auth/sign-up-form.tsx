@@ -38,7 +38,13 @@ type SignUpFormProps = {
     passwordHint: string;
     submit: string;
     submitting: string;
-    errors: Record<Exclude<FieldErrorCode, "passwordRequired">, string>;
+    errors: Record<
+      Exclude<
+        FieldErrorCode,
+        "passwordRequired" | "repeatMismatch" | "passwordUnchanged"
+      >,
+      string
+    >;
     alerts: AlertTexts;
   };
 };
