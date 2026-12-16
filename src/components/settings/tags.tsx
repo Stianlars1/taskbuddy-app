@@ -88,12 +88,22 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
   // The last one done: a later read of the list moves the focus no more.
   const focused = useRef<FocusAfter | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  // A tag just saved, until the list read again holds it by its new name.
+  const [openFor, setOpenFor] = useState<{
+    tagId: number;
+    name: string;
+  } | null>(null);
 
   // A new name can move the saved tag past the first four: then all are
-  // shown, so that its Edit is there to go back to.
-  if (focusAfter?.after === "saved" && !all && tags !== null) {
-    const at = tags.findIndex(({ id }) => id === focusAfter.tagId);
-    if (at >= firstRows && tags[at].name === focusAfter.name) setAll(true);
+  // shown, so that its Edit is there to go back to. Once only: a later read
+  // of the list (the user comes back to the page) opens nothing.
+  if (openFor !== null && tags !== null) {
+    const at = tags.findIndex(({ id }) => id === openFor.tagId);
+    if (at === -1) setOpenFor(null);
+    else if (tags[at].name === openFor.name) {
+      if (at >= firstRows && !all) setAll(true);
+      setOpenFor(null);
+    }
   }
 
   // The dialog closes when the action answers; the list read again comes
@@ -106,6 +116,10 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
     const at = tags.findIndex(({ id }) => id === focusAfter.tagId);
     if (focusAfter.after === "removed") {
       if (at !== -1) return;
+      if (movedOn(listRef.current)) {
+        focused.current = focusAfter;
+        return;
+      }
       // The Delete of the row that took its place, else the one before's,
       // else the text that says there are no tags.
       const buttons = [
@@ -128,7 +142,7 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
       `[data-tag-id="${focusAfter.tagId}"] button[data-edit]`,
     );
     if (!edit) return;
-    edit.focus();
+    if (!movedOn(listRef.current)) edit.focus();
     focused.current = focusAfter;
   }, [focusAfter, tags, all]);
 
@@ -191,6 +205,7 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
                   onSaved={(name) => {
                     setSaid(t("saved", { name }));
                     setFocusAfter({ after: "saved", tagId: tag.id, name });
+                    setOpenFor({ tagId: tag.id, name });
                   }}
                   onGone={() => {
                     setSaid(t("errors.gone"));
@@ -214,7 +229,9 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
               aria-expanded={all}
               onClick={() => {
                 setAll(!all);
-                // The user moves on: a saved tag no longer keeps all shown.
+                // The user moves on: a tag saved just now neither opens the
+                // list nor takes the focus.
+                setOpenFor(null);
                 setFocusAfter(null);
               }}
               className="mx-1.5 mt-1 mb-0.5 inline-flex h-8 items-center gap-1.5 self-start rounded-md px-2.5 text-[13px] font-medium text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:h-10 [&_svg]:size-4"
@@ -243,6 +260,22 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
         {said}
       </p>
     </SettingsCard>
+  );
+}
+
+/**
+ * The user has put the focus elsewhere on the page while the list was read
+ * again: it stays there. Not moved on: the focus is nowhere (on the body,
+ * where it falls when the row or the dialog goes), in the list, or in one of
+ * its dialogs, which may still be closing when the list comes.
+ */
+function movedOn(list: HTMLElement | null) {
+  const now = document.activeElement;
+  return (
+    now !== null &&
+    now !== document.body &&
+    !list?.contains(now) &&
+    now.closest("[data-tags-dialog]") === null
   );
 }
 
@@ -371,6 +404,7 @@ function EditTag({
             nameRef.current?.focus();
             nameRef.current?.select();
           }}
+          data-tags-dialog=""
           className={dialogContent}
         >
           <form method="post" noValidate onSubmit={submit}>
@@ -584,6 +618,7 @@ function DeleteTag({
           onCloseAutoFocus={(event) =>
             deleted.current && event.preventDefault()
           }
+          data-tags-dialog=""
           className={dialogContent}
         >
           <form method="post" noValidate onSubmit={submit}>

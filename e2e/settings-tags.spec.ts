@@ -341,6 +341,98 @@ test.describe("Settings › Tags", () => {
     ).toBeFocused();
   });
 
+  test("a late list leaves the focus where the user has moved it meanwhile", async ({
+    page,
+  }) => {
+    const { account } = await withTags(page);
+    await tagsLate(page, account, 4000);
+    const elsewhere = page.getByLabel("Current password");
+
+    // A delete: the dialog closes before the list without the tag comes.
+    await openDelete(page, "Design");
+    await deleteDialog(page)
+      .getByRole("button", { name: "Delete the tag" })
+      .click();
+    await expect(deleteDialog(page)).toBeHidden();
+    await elsewhere.focus();
+    await expect(names(page)).toHaveText(["Bug", "Kunde", "Økonomi", "Ops"], {
+      timeout: 15_000,
+    });
+    // The list is drawn: give a late focus move its chance.
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => setTimeout(done, 300)),
+        ),
+    );
+    await expect(elsewhere).toBeFocused();
+
+    // A new name past the first four, as late.
+    await openEdit(page, "Bug");
+    await nameField(page).fill("Zulu");
+    await editDialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(editDialog(page)).toBeHidden({ timeout: 15_000 });
+    await elsewhere.focus();
+    await expect(names(page).first()).toHaveText("Kunde", { timeout: 15_000 });
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => setTimeout(done, 300)),
+        ),
+    );
+    await expect(elsewhere).toBeFocused();
+  });
+
+  test("a tag saved earlier does not open the list by itself later", async ({
+    page,
+  }) => {
+    const { board } = await withTags(page);
+    // A colour only: the focus is back on its Edit.
+    await openEdit(page, "Kunde");
+    await editDialog(page).getByRole("radio", { name: "Green" }).check();
+    await editDialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(status(page)).toHaveText("“Kunde” is saved.");
+    await expect(
+      section(page).getByRole("button", { name: "Edit Kunde" }),
+    ).toBeFocused();
+    // A new name that keeps it in the first four.
+    await openEdit(page, "Bug");
+    await nameField(page).fill("Bugs");
+    await editDialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(status(page)).toHaveText("“Bugs” is saved.");
+    const more = section(page).getByRole("button", { name: "Show all 6" });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+
+    // Four new tags that sort before it, made on a task; then back to
+    // Settings in the app, which keeps the page as it was left.
+    await page
+      .getByRole("navigation")
+      .getByRole("link", { name: /^Launch/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(`/en/boards/${board.id}`);
+    await page
+      .getByRole("button", { name: "Fix the footer", exact: true })
+      .click();
+    const panel = page.getByRole("dialog");
+    for (const one of ["Aa", "Ab", "Ac", "Ad"]) {
+      await panel.locator("[data-field=tags-add]").click();
+      await page
+        .getByRole("combobox", { name: "Find or create a tag" })
+        .fill(one);
+      await page.getByRole("option", { name: `Create “${one}”` }).click();
+    }
+    await panel.getByRole("button", { name: "Save" }).click();
+    await expect(panel.getByText("Unsaved changes")).toHaveCount(0);
+    await page.goBack();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/en\/settings/);
+    await expect(names(page)).toHaveText(["Aa", "Ab", "Ac", "Ad"]);
+    await expect(
+      section(page).getByRole("button", { name: "Show all 10" }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("a new name that moves the tag past the first four shows all, with the focus on its Edit", async ({
     page,
   }) => {
