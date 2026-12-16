@@ -200,6 +200,7 @@ async function TagsWithCounts() {
         id,
         name,
         tone: tagTone(name, color),
+        color: color ?? null,
         taskCount,
       }),
     );

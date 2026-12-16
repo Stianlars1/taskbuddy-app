@@ -41,21 +41,54 @@ export const tagChangeSchema = z
 
 export type TagChangeInput = z.input<typeof tagChangeSchema>;
 
+/** A tag as Settings shows it: its colour, and the one stored, if any. */
+export type ShownTag = {
+  id: number;
+  name: string;
+  /** The colour it is shown in: the stored one, else its name's. */
+  tone: TagTone;
+  /** The colour the user chose for it, or null: then it takes its name's. */
+  color: TagTone | null;
+};
+
 /**
- * What the dialog sends for a tag as it is and as the user left the fields:
- * the name only when it is another (case counts: "design" to "Design" is a
- * rename), the colour only when it is another than the one shown (`tone`). A
- * tag with no colour of its own is shown in its name's, and keeps none when
- * that one is left as it is. Null when nothing changed.
+ * What is wrong with the name in the dialog, or null. A name the user did not
+ * touch is not judged: a tag from before these rules (a control character,
+ * more than 255 characters) can still get a new colour.
+ */
+export function tagNameProblemFor(
+  tag: Pick<ShownTag, "name">,
+  name: string,
+): TagNameProblem | null {
+  return name === tag.name ? null : tagNameProblem(name);
+}
+
+/**
+ * What the dialog sends for a tag as it is and as the user left the fields,
+ * or null when nothing changed:
+ * - the name only when the user changed it and it is another after trimming
+ *   (case counts: "design" to "Design" is a rename). One not touched is not
+ *   sent: the API trims less than JavaScript does ("Old" + a no-break space
+ *   would become a rename to "Old");
+ * - the colour when it is another than the one shown (`tone`), and also when
+ *   the name changes and the tag has no colour of its own: it would then take
+ *   the new name's, and not the one the user saw in the dialog.
  */
 export function tagChangeOf(
-  tag: { id: number; name: string; tone: TagTone },
+  tag: ShownTag,
   fields: { name: string; tone: TagTone },
 ): TagChangeInput | null {
-  const name = fields.name.trim();
   const change: TagChangeInput = { tagId: tag.id };
-  if (name !== tag.name) change.name = name;
-  if (fields.tone !== tag.tone) change.color = fields.tone;
+  if (fields.name !== tag.name) {
+    const name = fields.name.trim();
+    if (name !== tag.name) change.name = name;
+  }
+  if (
+    fields.tone !== tag.tone ||
+    (change.name !== undefined && tag.color === null)
+  ) {
+    change.color = fields.tone;
+  }
   return change.name === undefined && change.color === undefined
     ? null
     : change;

@@ -1219,7 +1219,8 @@ async function answer(
       response.writeHead(204).end();
       return;
     }
-    // Like TagPatch.from: only `name` and `color`, at least one of them.
+    // Like TagPatch.from: only `name` and `color`; `{}` changes nothing and
+    // answers the tag as it is.
     const patch =
       typeof body === "object" && body !== null && !Array.isArray(body)
         ? (body as Record<string, unknown>)
@@ -1229,7 +1230,6 @@ async function answer(
     const name = has("name") ? textLine(patch!.name, 255) : undefined;
     const valid =
       patch !== null &&
-      Object.keys(patch).length > 0 &&
       Object.keys(patch).every((field) => ["name", "color"].includes(field)) &&
       name !== null &&
       (!has("color") ||

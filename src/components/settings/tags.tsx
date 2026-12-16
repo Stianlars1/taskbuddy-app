@@ -8,8 +8,8 @@ import {
   Dialog as DialogPrimitive,
 } from "radix-ui";
 import {
-  type RefObject,
   type SubmitEvent,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -21,9 +21,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { type TagTone, tagTones } from "@/lib/board/columns";
 import {
   maxTagNameLength,
+  type ShownTag,
   type TagNameProblem,
   tagChangeOf,
-  tagNameProblem,
+  tagNameProblemFor,
 } from "@/lib/tags/change";
 import { cn } from "@/lib/utils";
 import {
@@ -37,15 +38,18 @@ import type { TagRefusal } from "@/server/tags/refusal";
 import { SettingsCard } from "./section";
 
 /** One of the user's tags, as the page read it, in the colour it is shown. */
-export type TagRow = {
-  id: number;
-  name: string;
-  tone: TagTone;
-  taskCount: number;
-};
+export type TagRow = ShownTag & { taskCount: number };
 
 /** How many rows are shown before "Show all". */
 const firstRows = 4;
+
+/**
+ * Where the focus goes once the list is read again after a change: the tag
+ * was deleted (here, or elsewhere and found out on an edit), or saved.
+ */
+type FocusAfter =
+  | { after: "removed"; tagId: number; index: number }
+  | { after: "saved"; tagId: number; name: string };
 
 const buttonBase =
   "inline-flex h-9 items-center justify-center gap-2 rounded-md border px-3.5 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface aria-disabled:cursor-wait active:scale-[0.97] motion-reduce:active:scale-100 [&_svg]:size-4 [&_svg]:shrink-0";
@@ -80,7 +84,53 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
   const [all, setAll] = useState(false);
   // What the last change was, said to a screen reader.
   const [said, setSaid] = useState("");
+  const [focusAfter, setFocusAfter] = useState<FocusAfter | null>(null);
+  // The last one done: a later read of the list moves the focus no more.
+  const focused = useRef<FocusAfter | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+
+  // A new name can move the saved tag past the first four: then all are
+  // shown, so that its Edit is there to go back to.
+  if (focusAfter?.after === "saved" && !all && tags !== null) {
+    const at = tags.findIndex(({ id }) => id === focusAfter.tagId);
+    if (at >= firstRows && tags[at].name === focusAfter.name) setAll(true);
+  }
+
+  // The dialog closes when the action answers; the list read again comes
+  // later, streamed, however late. Until it is here the row is still drawn,
+  // so the focus moves only once the list no longer holds the tag (a delete),
+  // or holds it by its new name (a save).
+  useEffect(() => {
+    if (focusAfter === null || focused.current === focusAfter) return;
+    if (tags === null) return;
+    const at = tags.findIndex(({ id }) => id === focusAfter.tagId);
+    if (focusAfter.after === "removed") {
+      if (at !== -1) return;
+      // The Delete of the row that took its place, else the one before's,
+      // else the text that says there are no tags.
+      const buttons = [
+        ...(listRef.current?.querySelectorAll<HTMLButtonElement>(
+          "button[data-delete]",
+        ) ?? []),
+      ];
+      const next = buttons[Math.min(focusAfter.index, buttons.length - 1)];
+      (next ?? document.getElementById("tags-empty"))?.focus();
+      focused.current = focusAfter;
+      return;
+    }
+    // Deleted elsewhere meanwhile: nothing to go back to.
+    if (at === -1) {
+      focused.current = focusAfter;
+      return;
+    }
+    if (tags[at].name !== focusAfter.name) return;
+    const edit = listRef.current?.querySelector<HTMLButtonElement>(
+      `[data-tag-id="${focusAfter.tagId}"] button[data-edit]`,
+    );
+    if (!edit) return;
+    edit.focus();
+    focused.current = focusAfter;
+  }, [focusAfter, tags, all]);
 
   if (tags === null) {
     return (
@@ -97,10 +147,12 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
     );
   }
 
-  if (tags.length === 0) {
-    return (
-      <SettingsCard>
-        {/* Where the focus goes when the last tag is deleted. */}
+  const shown = all ? tags : tags.slice(0, firstRows);
+
+  return (
+    <SettingsCard className={cn(tags.length > 0 && "gap-0 p-1.5")}>
+      {tags.length === 0 ? (
+        // Where the focus goes when the last tag is deleted.
         <p
           id="tags-empty"
           tabIndex={-1}
@@ -108,113 +160,90 @@ export function TagsSetting({ tags }: { tags: TagRow[] | null }) {
         >
           {t("empty")}
         </p>
-        <p
-          role="status"
-          className="text-[13px] text-muted-foreground empty:hidden"
-        >
-          {said}
-        </p>
-      </SettingsCard>
-    );
-  }
-
-  const shown = all ? tags : tags.slice(0, firstRows);
-
-  return (
-    <SettingsCard className="gap-0 p-1.5">
-      <ul ref={listRef} aria-label={t("list")} className="flex flex-col">
-        {shown.map((tag, index) => (
-          <li
-            key={tag.id}
-            data-tag-id={tag.id}
-            className="flex h-11 min-w-0 items-center gap-2.5 rounded-[9px] pr-1.5 pl-3 text-sm font-medium hover:bg-hover max-md:h-12"
-          >
-            <span
-              aria-hidden="true"
-              data-slot="tag-dot"
-              className={cn("size-3 flex-none rounded-[4px]", tagDot[tag.tone])}
-            />
-            {/* Cut with an ellipsis when long: the whole name is still the
-                text, for a screen reader, and in the dialogs. */}
-            <span data-slot="tag-name" className="min-w-0 truncate">
-              {tag.name}
-            </span>
-            <span className="ml-auto flex-none pl-2 text-xs text-muted-foreground tabular-nums">
-              {t("count", { count: tag.taskCount })}
-            </span>
-            <EditTag
-              tag={tag}
-              className={iconButton}
-              onSaved={(name) => setSaid(t("saved", { name }))}
-              onGone={() => {
-                setSaid(t("errors.gone"));
-                focusAfterDelete(listRef, tag.id, index);
+      ) : (
+        <>
+          <ul ref={listRef} aria-label={t("list")} className="flex flex-col">
+            {shown.map((tag, index) => (
+              <li
+                key={tag.id}
+                data-tag-id={tag.id}
+                className="flex h-11 min-w-0 items-center gap-2.5 rounded-[9px] pr-1.5 pl-3 text-sm font-medium hover:bg-hover max-md:h-12"
+              >
+                <span
+                  aria-hidden="true"
+                  data-slot="tag-dot"
+                  className={cn(
+                    "size-3 flex-none rounded-[4px]",
+                    tagDot[tag.tone],
+                  )}
+                />
+                {/* Cut with an ellipsis when long: the whole name is still the
+                    text, for a screen reader, and in the dialogs. */}
+                <span data-slot="tag-name" className="min-w-0 truncate">
+                  {tag.name}
+                </span>
+                <span className="ml-auto flex-none pl-2 text-xs text-muted-foreground tabular-nums">
+                  {t("count", { count: tag.taskCount })}
+                </span>
+                <EditTag
+                  tag={tag}
+                  className={iconButton}
+                  onSaved={(name) => {
+                    setSaid(t("saved", { name }));
+                    setFocusAfter({ after: "saved", tagId: tag.id, name });
+                  }}
+                  onGone={() => {
+                    setSaid(t("errors.gone"));
+                    setFocusAfter({ after: "removed", tagId: tag.id, index });
+                  }}
+                />
+                <DeleteTag
+                  tag={tag}
+                  className={iconButton}
+                  onDeleted={() => {
+                    setSaid(t("deleted", { name: tag.name }));
+                    setFocusAfter({ after: "removed", tagId: tag.id, index });
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+          {tags.length > firstRows && (
+            <button
+              type="button"
+              aria-expanded={all}
+              onClick={() => {
+                setAll(!all);
+                // The user moves on: a saved tag no longer keeps all shown.
+                setFocusAfter(null);
               }}
-            />
-            <DeleteTag
-              tag={tag}
-              className={iconButton}
-              onDeleted={() => {
-                setSaid(t("deleted", { name: tag.name }));
-                focusAfterDelete(listRef, tag.id, index);
-              }}
-            />
-          </li>
-        ))}
-      </ul>
-      {tags.length > firstRows && (
-        <button
-          type="button"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-          className="mx-1.5 mt-1 mb-0.5 inline-flex h-8 items-center gap-1.5 self-start rounded-md px-2.5 text-[13px] font-medium text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:h-10 [&_svg]:size-4"
-        >
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              "transition-transform motion-reduce:transition-none",
-              all && "rotate-180",
-            )}
-          />
-          {all ? t("showFewer") : t("showAll", { count: tags.length })}
-        </button>
+              className="mx-1.5 mt-1 mb-0.5 inline-flex h-8 items-center gap-1.5 self-start rounded-md px-2.5 text-[13px] font-medium text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:h-10 [&_svg]:size-4"
+            >
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "transition-transform motion-reduce:transition-none",
+                  all && "rotate-180",
+                )}
+              />
+              {all ? t("showFewer") : t("showAll", { count: tags.length })}
+            </button>
+          )}
+        </>
       )}
+      {/* One live region for both: when the last tag goes, the list goes,
+          and this one stays, so what it now says is announced. */}
       <p
         role="status"
-        className="px-3 pt-1 pb-2 text-[13px] text-muted-foreground empty:hidden"
+        className={cn(
+          "text-[13px] text-muted-foreground empty:hidden",
+          tags.length > 0 && "px-3 pt-1 pb-2",
+        )}
       >
         {said}
       </p>
     </SettingsCard>
   );
-}
-
-/**
- * After a delete the row and its button are gone: the focus goes to the
- * Delete of the row that took its place, else the one before's, else the text
- * that says there are no tags. The list is read again after the delete, so
- * this waits until it is drawn without the row (about two seconds at most).
- */
-function focusAfterDelete(
-  listRef: RefObject<HTMLUListElement | null>,
-  tagId: number,
-  index: number,
-) {
-  let frames = 120;
-  const step = () => {
-    const list = listRef.current;
-    if (list?.querySelector(`[data-tag-id="${tagId}"]`) && frames-- > 0) {
-      requestAnimationFrame(step);
-      return;
-    }
-    const buttons = list
-      ? [...list.querySelectorAll<HTMLButtonElement>("button[data-delete]")]
-      : [];
-    const next = buttons[Math.min(index, buttons.length - 1)];
-    if (next && !next.closest(`[data-tag-id="${tagId}"]`)) next.focus();
-    else document.getElementById("tags-empty")?.focus();
-  };
-  requestAnimationFrame(step);
 }
 
 type EditError = TagNameProblem | Exclude<TagRefusal, "taken"> | "taken";
@@ -239,6 +268,7 @@ function EditTag({
 }) {
   const t = useTranslations("Settings.tags");
   const locale = useLocale();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(tag.name);
   const [tone, setTone] = useState<TagTone>(tag.tone);
@@ -267,7 +297,7 @@ function EditTag({
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const problem = tagNameProblem(name);
+    const problem = tagNameProblemFor(tag, name);
     if (problem) {
       setError({ kind: problem, name });
       nameRef.current?.focus();
@@ -289,6 +319,8 @@ function EditTag({
         unstable_rethrow(error);
         console.error("Changing a tag failed.", error);
         result = { status: "unknown" };
+        // The action could not read the page again: the text says it is.
+        router.refresh();
       }
       if (result.status === "saved") {
         setOpen(false);
@@ -319,6 +351,7 @@ function EditTag({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={openChange}>
       <DialogPrimitive.Trigger
+        data-edit=""
         className={className}
         aria-label={t("edit", { name: tag.name })}
         title={t("edit", { name: tag.name })}
@@ -489,6 +522,7 @@ function DeleteTag({
 }) {
   const t = useTranslations("Settings.tags");
   const locale = useLocale();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<TagRefusal | null>(null);
   const [pending, startTransition] = useTransition();
@@ -512,6 +546,8 @@ function DeleteTag({
         unstable_rethrow(error);
         console.error("Deleting a tag failed.", error);
         result = { status: "unknown" };
+        // The action could not read the page again: the text says it is.
+        router.refresh();
       }
       if (result.status === "deleted" || result.status === "gone") {
         deleted.current = true;

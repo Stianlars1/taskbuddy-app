@@ -181,6 +181,7 @@ export function TagField({
                       >
                         <span
                           aria-hidden="true"
+                          data-slot="tag-dot"
                           className={cn(
                             "size-2.5 flex-none rounded-[3px]",
                             tagDot[toneOf(one)],

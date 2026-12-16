@@ -9,6 +9,7 @@ import {
   tagWritesInStub,
   type TestAccount,
 } from "./support/account";
+import { stubURL } from "./support/addresses";
 
 // Settings › Tags (APP-5), against the stub API: every tag of the user's with
 // how many tasks have it, a rename and a colour from a dialog, a delete after
@@ -92,6 +93,14 @@ async function openEdit(page: Page, name: string) {
   );
 }
 
+/** From now on the account's reads of its tags take `ms`. */
+async function tagsLate(page: Page, { email }: TestAccount, ms: number) {
+  const response = await page.request.post(`${stubURL}/stub/tags-late`, {
+    data: { email, ms },
+  });
+  expect(response.status()).toBe(200);
+}
+
 async function openDelete(page: Page, name: string) {
   await open(
     section(page).getByRole("button", { name: `Delete ${name}`, exact: true }),
@@ -110,7 +119,10 @@ test.describe("Settings › Tags", () => {
     const more = section(page).getByRole("button", { name: "Show all 6" });
     await expect(more).toHaveAttribute("aria-expanded", "false");
     await more.click();
-    // By name ignoring case and accents, as the stub sorts.
+    // By name ignoring case, as the stub sorts (localeCompare). The API sorts
+    // by lower(name) in the database's collation, which may put "Ops" before
+    // "Økonomi": the app keeps the order it is given, so only this
+    // expectation depends on the stub.
     await expect(names(page)).toHaveText([
       "Bug",
       "Design",
@@ -293,6 +305,121 @@ test.describe("Settings › Tags", () => {
     ).toBe(true);
   });
 
+  test("the focus waits for the list read again, however late it comes", async ({
+    page,
+  }) => {
+    const { account } = await withTags(page);
+    // Slower than any frame budget: the dialog closes long before the list
+    // without the tag is drawn.
+    await tagsLate(page, account, 3500);
+    await openDelete(page, "Design");
+    await deleteDialog(page)
+      .getByRole("button", { name: "Delete the tag" })
+      .click();
+    await expect(deleteDialog(page)).toBeHidden();
+    await expect(names(page)).toHaveText(["Bug", "Kunde", "Økonomi", "Ops"], {
+      timeout: 10_000,
+    });
+    await expect(
+      section(page).getByRole("button", { name: "Delete Kunde" }),
+    ).toBeFocused();
+
+    // An edit of a tag deleted elsewhere, as late.
+    await openEdit(page, "Bug");
+    await tagsInStub(page.request, account, { remove: ["Bug"] });
+    await nameField(page).fill("Defect");
+    await editDialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(editDialog(page)).toBeHidden();
+    await expect(names(page)).toHaveText(
+      ["Kunde", "Økonomi", "Ops", "Website"],
+      {
+        timeout: 10_000,
+      },
+    );
+    await expect(
+      section(page).getByRole("button", { name: "Delete Kunde" }),
+    ).toBeFocused();
+  });
+
+  test("a new name that moves the tag past the first four shows all, with the focus on its Edit", async ({
+    page,
+  }) => {
+    await withTags(page);
+    await openEdit(page, "Bug");
+    await nameField(page).fill("Zulu");
+    await editDialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(status(page)).toHaveText("“Zulu” is saved.");
+    await expect(
+      section(page).getByRole("button", { name: "Show fewer" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      section(page).getByRole("button", { name: "Edit Zulu" }),
+    ).toBeFocused();
+    await expect(names(page).last()).toHaveText("Zulu");
+    // The user can fold the list again.
+    await section(page).getByRole("button", { name: "Show fewer" }).click();
+    await expect(names(page)).toHaveCount(4);
+  });
+
+  test("a tag with no colour of its own keeps the one the dialog showed when renamed", async ({
+    page,
+  }) => {
+    const { account } = await withTags(page);
+    await openEdit(page, "Bug");
+    const shown = await editDialog(page)
+      .getByRole("radio", { checked: true })
+      .getAttribute("value");
+    await nameField(page).fill("Defect");
+    await editDialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(editDialog(page)).toBeHidden();
+    await expect(
+      row(page, "Defect").locator("[data-slot=tag-dot]"),
+    ).toHaveClass(new RegExp(`bg-tg-${shown}-foreground`));
+    const sent = await tagWritesInStub(page.request, account);
+    expect(sent.at(-1)?.body).toEqual({ name: "Defect", color: shown });
+  });
+
+  test("Escape and Cancel do not close the dialog while a change is on its way", async ({
+    page,
+  }) => {
+    const { account } = await withTags(page);
+    await tagWritesInStub(page.request, account, { ms: 4000 });
+    await openEdit(page, "Bug");
+    await nameField(page).fill("Defect");
+    await editDialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(
+      editDialog(page).getByRole("button", { name: "Saving…" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    // Cancel is aria-disabled meanwhile, which Playwright would wait out:
+    // the click is the point here.
+    await editDialog(page)
+      .getByRole("button", { name: "Cancel" })
+      .click({ force: true });
+    // Open, not on its way out: a closing dialog is still visible while it
+    // fades.
+    await expect(editDialog(page)).toHaveAttribute("data-state", "open");
+    // Its answer closes it.
+    await expect(editDialog(page)).toBeHidden({ timeout: 10_000 });
+    await expect(status(page)).toHaveText("“Defect” is saved.");
+  });
+
+  test("the tag field offers a tag of the user's in its own colour", async ({
+    page,
+  }) => {
+    const { board } = await withTags(page);
+    // "Kunde" is red of its own, and not on this task.
+    await page.goto(
+      `/en/boards/${board.id}?task=${idOf(board, "Fix the footer")}`,
+    );
+    await page.locator("[data-field=tags-add]").click();
+    await expect(
+      page
+        .getByRole("option", { name: "Kunde" })
+        .locator("[data-slot=tag-dot]"),
+    ).toHaveClass(/bg-tg-red-foreground/);
+  });
+
   test("a busy tag can be tried again, and each failure has its own text", async ({
     page,
   }) => {
@@ -394,6 +521,21 @@ test.describe("Settings › Tags", () => {
     await confirm.click();
     await expect(deleteDialog(page)).toBeHidden();
     await expect(names(page).first()).toHaveText("Design");
+  });
+
+  test("a delete of a tag already deleted elsewhere says it is deleted", async ({
+    page,
+  }) => {
+    const { account } = await withTags(page);
+    await openDelete(page, "Bug");
+    await tagsInStub(page.request, account, { remove: ["Bug"] });
+    await deleteDialog(page)
+      .getByRole("button", { name: "Delete the tag" })
+      .click();
+    await expect(deleteDialog(page)).toBeHidden();
+    await expect(deleteDialog(page).getByRole("alert")).toHaveCount(0);
+    await expect(status(page)).toHaveText("“Bug” is deleted.");
+    await expect(names(page)).toHaveText(["Design", "Kunde", "Økonomi", "Ops"]);
   });
 
   test("after the last tag is deleted the focus is on the text that says so", async ({
